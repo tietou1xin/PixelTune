@@ -99,7 +99,7 @@ fun PreviewScreen(
     LaunchedEffect(conversionId) {
         entity = vm.entity(conversionId)
         entity?.let { e ->
-            vm.requestSourcePeaks(Uri.parse(e.sourceUri))
+            originalPlaybackUri(context, e)?.let { vm.requestSourcePeaks(it) }
             vm.loadOutputPeaks(e.outputPath ?: "", e.id)
         }
     }
@@ -119,7 +119,12 @@ fun PreviewScreen(
         val uri = if (source == PlaybackSource.CHIPTUNE && e.outputPath != null) {
             Uri.fromFile(File(e.outputPath))
         } else {
-            Uri.parse(e.sourceUri)
+            originalPlaybackUri(context, e)
+        }
+        if (uri == null) {
+            // 乐谱记录没有参考音轨（旧版本转换）：退回 8-bit，避免把 .mid 交给播放器
+            if (source == PlaybackSource.ORIGINAL) source = PlaybackSource.CHIPTUNE
+            return@LaunchedEffect
         }
         val keep = positionMs
         player.load(uri, play = playing)
@@ -135,6 +140,7 @@ fun PreviewScreen(
     }
 
     val e = entity
+    val canPlayOriginal = e?.let { originalPlaybackUri(context, it) } != null
     val totalMs = when (source) {
         PlaybackSource.CHIPTUNE -> if (player.durationMs > 0) player.durationMs
         else ((e?.durationSec ?: 0.0) * 1000).toLong()
@@ -231,9 +237,9 @@ fun PreviewScreen(
             ) {
                 Segment(
                     "原曲", source == PlaybackSource.ORIGINAL,
-                    Modifier.weight(1f)
+                    Modifier.weight(1f), enabled = canPlayOriginal
                 ) {
-                    if (source != PlaybackSource.ORIGINAL) {
+                    if (canPlayOriginal && source != PlaybackSource.ORIGINAL) {
                         source = PlaybackSource.ORIGINAL
                         positionMs = 0
                         player.seekToMs(0)
@@ -249,6 +255,16 @@ fun PreviewScreen(
                         player.seekToMs(0)
                     }
                 }
+            }
+
+            if (e != null && isScoreRecord(e)) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (canPlayOriginal) "「原曲」是乐谱的钢琴参考音轨（乐谱输入没有原始录音），用于对比音高与节奏。"
+                    else "这条旧记录没有参考音轨；重新转换一次即可生成「原曲」参考。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
             }
 
             Spacer(Modifier.height(18.dp))
@@ -269,7 +285,9 @@ fun PreviewScreen(
                         peaks = if (source == PlaybackSource.CHIPTUNE) {
                             e?.let { vm.peaksFor("out:${it.id}") } ?: FloatArray(0)
                         } else {
-                            e?.let { vm.sourcePeaks(Uri.parse(it.sourceUri)) } ?: FloatArray(0)
+                            e?.let { rec ->
+                                originalPlaybackUri(context, rec)?.let { uri -> vm.sourcePeaks(uri) }
+                            } ?: FloatArray(0)
                         },
                         progress = progress,
                         height = 110.dp,
@@ -375,19 +393,40 @@ fun PreviewScreen(
 }
 
 @Composable
-private fun Segment(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun Segment(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(11.dp))
             .background(if (selected) Cyan.copy(alpha = 0.16f) else Surface1)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 11.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             label,
             style = MaterialTheme.typography.titleSmall,
-            color = if (selected) Cyan else TextSecondary
+            color = (if (selected) Cyan else TextSecondary).copy(alpha = if (enabled) 1f else 0.4f)
         )
     }
+}
+
+/** 乐谱转换记录：DB 里用 keyLabel 前缀标记。 */
+private fun isScoreRecord(e: ConversionEntity): Boolean = e.keyLabel.startsWith("乐谱")
+
+/**
+ * 试听页的“原曲”音源：
+ * - 音频输入：直接播放用户选择的音频；
+ * - 乐谱输入：播放转换时渲染的钢琴参考轨（pixeltune_<id>_ref.wav）；
+ * - 旧版乐谱记录没有参考轨时返回 null，由 UI 退回 8-bit，避免把 .mid 交给播放器。
+ */
+private fun originalPlaybackUri(context: android.content.Context, e: ConversionEntity): Uri? {
+    if (!isScoreRecord(e)) return runCatching { Uri.parse(e.sourceUri) }.getOrNull()
+    val ref = File(File(context.filesDir, "exports"), "pixeltune_${e.id}_ref.wav")
+    return if (ref.exists() && ref.length() > 44) Uri.fromFile(ref) else null
 }

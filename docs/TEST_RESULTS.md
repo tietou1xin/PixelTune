@@ -196,8 +196,11 @@ cd android && ../tools/gradle.sh :audioengine:test
 | --- | --- | --- |
 | `AiScoreClientTest` | 响应清洗（去围栏/解释、保留 key/bpm 头）、MIME 嗅探 | 3/3 通过 |
 | `MutopiaClientTest` | 固定 HTML 解析出 ≥5 条、相对 `.mid` 链接补全、中文别名扩展 | 3/3 通过 |
+| `JianpuOcrNormalizerTest` | 头条提取、去歌词、粘连数字拆分、清洗后可解析、OCR 把 ♩ 读成 1 | 5/5 通过 |
+| `ReferenceSynthTest` | 参考轨非静音、峰值、时长 | 1/1 通过 |
+| `PublicDomainMidiClientTest` | 目录注入、按标题/作曲家搜索、下载 URL | 2/2 通过 |
 
-App 合计 11 个、引擎 23 个，共 **34 个单测全绿**（`./tools/gradle.sh test`）。
+引擎 29 个、App 13 个，共 **42 个单测全绿**（`./tools/gradle.sh test`）。
 
 ### 9.2 真机：Galaxy S23 Ultra（Android 16 / arm64）
 
@@ -221,8 +224,34 @@ App 合计 11 个、引擎 23 个，共 **34 个单测全绿**（`./tools/gradle
 v1.3.0 改为 20s 连接 + 45s 读取，并失败自动重试一次；下载失败会在页面显示原因。
 该修复已通过固定 HTML 单测，真机搜索回归待设备解锁后补记。
 
-### 9.4 v1.3.0 交付检查
+### 9.4 v1.3.1 交付检查
 
-- `versionCode=10300`、`versionName=1.3.0`（`aapt2 dump badging` 已确认）。
+- `versionCode=10301`、`versionName=1.3.1`（`aapt2 dump badging` 已确认）。
 - `apksigner verify` 通过（debug keystore）。
 - 移除未引用的 `crepe_tiny.onnx`（-1.9MB）；debug APK 25MB → 21MB。
+
+### 9.5 图片简谱清洗与乐谱原声（v1.3.1）
+
+用《夜曲》简谱截图的 OCR 混排文本（标题/作者/两行歌词/谱面）做固定用例：
+
+| 检查 | 结果 |
+| --- | --- |
+| 提取 `1=#G` → `key=G#` | 通过 |
+| 提取 `♩=88` → `bpm=88`、`4/4` | 通过 |
+| 丢弃“周杰伦/方文山/歌词”行 | 通过 |
+| `1111` 拆分、保留 `'`/`,`/`_`/`-`/`.` | 通过 |
+| 清洗结果可被 `JianpuParser` 解析（>20 音，首音 77） | 通过 |
+| 不闭合 `(`（OCR 丢右括号）按顺序解析 | 通过 |
+| 参考轨非静音、时长与谱面一致 | 通过 |
+
+另用 Tesseract 对一张真实《夜曲》钢琴简谱图（2381×3368）做 OCR，再把原始输出交给清洗器：
+
+```
+key=Ab
+bpm=88
+0 0 0 0 6 7 | 1 1 1 1 1 7 3 3 3 | ...
+```
+
+`JianpuParser` 解析出 **206 个音符**，BPM=88，说明“去歌词/提头/拆数字”链路可用。
+但 OCR 仍会读错个别数字（如 3→8），且读不出八度点与减时线，所以结果必须人工校对。
+真机 ML Kit 中文识别器回归（三星解锁后）将补充实际识别文本。

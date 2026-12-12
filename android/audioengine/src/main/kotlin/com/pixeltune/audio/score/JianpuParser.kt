@@ -47,21 +47,28 @@ object JianpuParser {
 
         val body = StringBuilder()
         for (rawLine in text.lines()) {
-            val line = rawLine.substringBefore("#").trim() // 允许 # 起头注释；#4 只在音符体内出现
+            val line = rawLine.trim()
             if (line.isEmpty()) continue
+            if (line.startsWith("#")) continue // 整行注释；不再把行内 # 当注释（调号可能是 1=#G）
             val lower = line.lowercase()
-            // 任意行内出现速度都识别（bpm=130 / bm=130）
-            Regex("bp?m\\s*=?\\s*(\\d{2,3})").find(lower)?.let {
+            // 任意位置出现速度都识别（bpm=130 / bm=130 / ♩=88）
+            Regex("(?:bp?m|♩|♪)\\s*=?\\s*(\\d{2,3})").find(lower)?.let {
                 it.groupValues[1].toDoubleOrNull()?.let { v -> if (v in 20.0..400.0) bpm = v }
             }
             if (lower.startsWith("key") || lower.startsWith("1=")) {
-                // 容错：key=Bb / key Bb / keyb / 1=Bb
+                // 容错：key=Bb / key Bb / keyb / 1=Bb / 1=#G
                 var v = if ('=' in line) line.substringAfter('=') else line.removePrefix("key").removePrefix("Key")
                 v = v.trim().trimStart(':', '：', '=')
-                val mm = Regex("([A-Ga-g][#b♯♭]?m?)").find(v.replace(" ", ""))
-                if (mm != null) {
-                    val (r, mode2) = parseKey(mm.groupValues[1])
+                Regex("([#b♯♭]?)([A-Ga-g])([#b♯♭]?)(m?)").find(v.replace(" ", ""))?.let { mm ->
+                    val name = mm.groupValues[2].uppercase() +
+                        mm.groupValues[1] + mm.groupValues[3] + mm.groupValues[4].lowercase()
+                    val (r, mode2) = parseKey(name)
                     keyRootPc = r; mode = mode2
+                }
+                // 1=G 4/4：同一行里的拍号
+                Regex("(\\d)\\s*/\\s*(\\d)").find(v)?.let { tm ->
+                    tm.groupValues[1].toIntOrNull()?.let { num = it }
+                    tm.groupValues[2].toIntOrNull()?.let { den = it }
                 }
             } else if (lower.startsWith("time=")) {
                 val v = line.substringAfter('=').trim()
@@ -85,13 +92,13 @@ object JianpuParser {
         for (tok in tokens) {
             when {
                 tok == "|" -> { /* 小节线，忽略 */ }
-                tok.startsWith("(") -> {
+                tok.startsWith("(") && tok.endsWith(")") -> {
                     // 和弦分组：同时发声，取各音级，时值沿用第一音
                     val inner = tok.substring(1, tok.length - 1)
                     val subs = inner.split(',', ' ', '/').filter { it.isNotBlank() }
                     var dur = 1.0
                     var started = false
-                    for ((i, s) in subs.withIndex()) {
+                    for (s in subs) {
                         val p = parseNoteToken(s, tonicMidi, scale) ?: continue
                         if (!started && p.second != null) { dur = p.second!!; started = true }
                         val midi = p.first ?: continue
@@ -99,6 +106,20 @@ object JianpuParser {
                             VoiceHint.HARMONY))
                     }
                     beat += dur
+                }
+                tok.startsWith("(") -> {
+                    // OCR 常丢失右括号：按顺序解析，避免把整段当成一个超长和弦
+                    val subs = tok.removePrefix("(").split(Regex("[\\s|]+")).filter { it.isNotBlank() }
+                    for (s in subs) {
+                        val p = parseNoteToken(s, tonicMidi, scale) ?: continue
+                        val dur = p.second ?: 1.0
+                        val midi = p.first
+                        if (midi != null) {
+                            notes.add(ScoreNote(midi, beat, midiDur(p, dur), 0.8f, 0,
+                                VoiceHint.MELODY))
+                        }
+                        beat += dur
+                    }
                 }
                 else -> {
                     val parsed = parseNoteToken(tok, tonicMidi, scale) ?: continue
@@ -180,7 +201,11 @@ object JianpuParser {
         var depth = 0
         for (c in s) {
             when {
-                c == '(' -> { depth++; if (depth == 1) { if (sb.isNotEmpty()) { out.add(sb.toString()); sb.clear() } } else sb.append(c) }
+                c == '(' -> {
+                    if (depth == 0 && sb.isNotEmpty()) { out.add(sb.toString()); sb.clear() }
+                    depth++
+                    sb.append(c)
+                }
                 c == ')' -> { depth--; sb.append(c); if (depth == 0) { out.add(sb.toString()); sb.clear() } }
                 depth > 0 -> sb.append(c)
                 c == '|' -> { if (sb.isNotEmpty()) { out.add(sb.toString()); sb.clear() }; out.add("|") }

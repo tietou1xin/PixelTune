@@ -18,6 +18,7 @@ import com.pixeltune.app.data.ConversionBus
 import com.pixeltune.app.data.ConversionState
 import com.pixeltune.app.data.db.AppDatabase
 import com.pixeltune.audio.ConversionPipeline
+import com.pixeltune.audio.score.ReferenceSynth
 import com.pixeltune.audio.score.ScoreParser
 import com.pixeltune.audio.score.ScorePipeline
 import com.pixeltune.audio.model.ChipStyle
@@ -176,6 +177,10 @@ class ConversionService : Service() {
 
             val dir = File(filesDir, "exports").apply { mkdirs() }
             val outFile = File(dir, "pixeltune_${id}.wav")
+            // 乐谱输入没有原始录音：渲染一条“乐谱原声”参考轨，供试听页 A/B 对比
+            val refFile = File(dir, "pixeltune_${id}_ref.wav")
+            runCatching { ReferenceSynth.writeToFile(score, refFile) }
+                .onFailure { android.util.Log.w("PixelTune", "reference render failed", it) }
             val result = ScorePipeline.convert(
                 score = score,
                 params = params,

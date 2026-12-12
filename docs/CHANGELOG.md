@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+### 2026-12-13 — v1.3.1：图片简谱清洗、乐谱原声 A/B、搜索回归
+
+**新增**
+- 图片 OCR 改用 **ML Kit 中文识别器**（歌词/标题/谱面混排切行更稳）。
+- `JianpuOcrNormalizer`：图片 OCR 结果专用清洗器。
+  - 从“标题 / 演唱 / 歌词 / 谱面”混排中提取 `key=`、`time=`、`bpm=`；
+  - 支持 `1=#G`、`♩=88`、`4/4` 这类常见简谱头；
+  - 丢弃歌词/作者行，只保留音符行；拆分粘连数字（`1111` → `1 1 1 1`）。
+- `ReferenceSynth`：乐谱输入没有原始录音，转换时额外渲染一条钢琴参考音轨
+  （`exports/pixeltune_<id>_ref.wav`），试听页「原曲」按钮播放它，用于 A/B 对比音高与节奏。
+- 试听页对乐谱记录显示说明：“原曲是乐谱的钢琴参考音轨”。
+
+**修复**
+- `JianpuParser` 不再把行内 `#` 当注释，正确解析 `1=#G`（此前会截断成 `1=`，调性丢失）。
+- 支持 `♩=88` / `♪=88` 速度记号；`1=G 4/4` 同一行的拍号。
+- 容忍 OCR 丢失右括号：不闭合的 `(` 按顺序解析，而不是把整段吞成一个超长和弦。
+- 旧版乐谱记录没有参考轨时，「原曲」自动退回 8-bit，避免把 `.mid` 交给播放器。
+
+**测试**
+- 新增 `JianpuOcrNormalizerTest`（4 项）与 `ReferenceSynthTest`（1 项）。
+- `./tools/gradle.sh test`：42 个单测全绿（引擎 29 + App 13）。
+- `assembleDebug` / `assembleRelease` 成功；产物 `dist/PixelTune-1.3.1-{debug,release}.apk`。
+
+**乐谱搜索来源（配置 2 个，当前网络可用 1 个）**
+- **Mutopia Project**：默认来源，公有领域古典/民谣，网页检索；当前网络稳定可达。
+- **Public Domain MIDI**（GitHub `tactilegalactic/public-domain-midi`）：1,014 份带逐文件许可证据的
+  CC0 / 公有领域 MIDI；仅在 Mutopia 无结果时尝试，目录约 2MB，下载走 GitHub Contents API。
+  实测当前手机网络无法解析 `github.com` / `api.github.com`，因此该来源可能不可用。
+- Wikimedia Commons 同样连接超时；OpenScore（CC0 MusicXML）作为后续候选。
+
 ### 2026-12-12 — v1.3.0：搜索修复、AI 整理、版本与文档收口
 
 **修复**

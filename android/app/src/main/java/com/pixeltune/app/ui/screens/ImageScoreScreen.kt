@@ -50,9 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.pixeltune.app.MainViewModel
 import com.pixeltune.app.data.AiConfig
+import com.pixeltune.audio.score.JianpuOcrNormalizer
 import com.pixeltune.app.ui.components.SurfaceCard
 import com.pixeltune.app.ui.theme.Cyan
 import com.pixeltune.app.ui.theme.Ink
@@ -74,7 +75,7 @@ fun ImageScoreScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val recognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    val recognizer = remember { TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) }
     DisposableEffect(Unit) { onDispose { recognizer.close() } }
 
     var text by remember { mutableStateOf("") }
@@ -90,7 +91,7 @@ fun ImageScoreScreen(
         aiError = null
         vm.recognizeWithAi(u) { result, err ->
             if (result != null) {
-                text = normalizeOcr(result)
+                text = JianpuOcrNormalizer.normalize(result)
                 status = "AI 识别完成，请务必校对"
             } else {
                 aiError = err ?: "AI 识谱失败"
@@ -113,7 +114,7 @@ fun ImageScoreScreen(
         recognizer.process(image)
             .addOnSuccessListener { result ->
                 busy = false
-                text = normalizeOcr(result.text)
+                text = JianpuOcrNormalizer.normalize(result.text)
                 if (text.isBlank()) status = "没识别到数字，试试更清晰的图片"
             }
             .addOnFailureListener { e ->
@@ -351,25 +352,3 @@ fun ImageScoreScreen(
     }
 }
 
-/** 全角数字、符号归一化，并剔除明显非简谱字符。 */
-private fun normalizeOcr(raw: String): String {
-    val sb = StringBuilder()
-    val map = mapOf(
-        '０' to '0', '１' to '1', '２' to '2', '３' to '3', '４' to '4',
-        '５' to '5', '６' to '6', '７' to '7', '８' to '8', '９' to '9',
-        '｜' to '|', '－' to '-', '—' to '-', '–' to '-', '＿' to '_',
-        '’' to '\'', '‘' to '\'', '，' to ',', '。' to '.', '（' to '(', '）' to ')'
-    )
-    for (ch in raw) {
-        val c = map[ch] ?: ch
-        if (c.isDigit() || c in "|(),'_.-= #bmkey\t" || c == '\n') sb.append(c)
-        else if (c.isWhitespace()) sb.append(' ')
-    }
-    return sb.toString().lines().map { raw ->
-        val line = raw.replace(Regex(" {2,}"), " ").trim()
-        val isHeader = line.contains('=') && line.any { it.isLetter() }
-        if (isHeader) line
-        // 简谱写法的每个音是单个数字；OCR 常把相邻数字粘在一起，插入空格拆开
-        else line.replace(Regex("(?<=\\d)(?=\\d)"), " ")
-    }.joinToString("\n").trim('\n')
-}

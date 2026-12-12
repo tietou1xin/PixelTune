@@ -15,6 +15,7 @@
 | Phase 6 | 乐谱转 8-bit（v1.1） | ✅ 完成 |
 | v1.2 | 乐谱搜索（Mutopia）+ 图片简谱 OCR | ✅ 真机验证（S23 Ultra） |
 | v1.3 | 可选大模型识谱 + 简谱整理 | ✅ 代码/单测；真实接口与真机 UI 待验 |
+| v1.3.1 | 图片 OCR 清洗、乐谱原声参考轨、双来源搜索 | ✅ 单测/构建；真机回归待解锁 |
 
 ## Phase 0 交付物
 
@@ -47,7 +48,7 @@
 - 7 个页面：首页、导入、配置、进度、试听、导出、历史。
 - 前台服务转换（真实阶段进度、可取消、通知栏）。
 - Room 历史 + DataStore 默认值 + SAF 导入/导出 + 系统分享。
-- `PixelTune-1.3.0-debug.apk`（21MB）与 `PixelTune-1.3.0-release.apk`（15MB，debug key 签名）。
+- `PixelTune-1.3.1-debug.apk`（26MB）与 `PixelTune-1.3.1-release.apk`（15MB，debug key 签名）。
 
 ## v1.2 / v1.3 结果
 
@@ -55,8 +56,11 @@
   Galaxy S23 Ultra 真机走通：搜索 Beethoven → 下载 Sonata No.1（1675 音符）→ 3:11 转换。
 - v1.3：可选大模型识谱（OpenAI 兼容视觉接口）与简谱“AI 整理格式”，默认关闭、每次上传需确认。
   `AiScoreClientTest` / `MutopiaClientTest` 共 6 项通过；真实 API 端到端待用户配置密钥后验证。
-- v1.3.0 修复：Mutopia 搜索冷启动超时（超时 12/20s → 20/45s + 重试一次）、下载失败无提示；
+- v1.3.0 修复：Mutopia 搜索冷启动超时（12/20s → 20/45s + 重试一次）、下载失败无提示；
   清理未引用的 `crepe_tiny.onnx`；版本号统一为 `1.3.0`（versionCode 10300）。
+- v1.3.1：新增 `JianpuOcrNormalizer`（图片 OCR 去歌词/提调号速度/拆分粘连数字）；
+  `JianpuParser` 支持 `1=#G`、`♩=88`、不闭合和弦；新增 `ReferenceSynth` 生成“乐谱原声”供试听页 A/B；
+  引擎 29 + App 13 = 42 个单测全绿；版本号 1.3.1（10301）。
 
 ## Phase 4 待办
 
@@ -71,7 +75,7 @@
 - [x] 自适应图标（向量像素风）
 - [x] release 构建产物
 - [x] 隐私政策草案（`docs/PRIVACY.md`）、开源许可清单（`docs/LICENSES.md`）
-- [x] 版本号统一（1.3.0 / versionCode 10300）
+- [x] 版本号统一（1.3.1 / versionCode 10301）
 - [ ] 生产签名 keystore（需用户提供）
 - [ ] 商店截图/描述文案
 - [ ] 设备兼容性矩阵测试

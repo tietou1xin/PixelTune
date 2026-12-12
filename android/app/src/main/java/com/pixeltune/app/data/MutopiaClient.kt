@@ -10,7 +10,8 @@ data class ScoreHit(
     val title: String,
     val composer: String,
     val midiUrl: String,
-    val instrumentation: String = ""
+    val instrumentation: String = "",
+    val source: String = "Mutopia"
 )
 
 /**

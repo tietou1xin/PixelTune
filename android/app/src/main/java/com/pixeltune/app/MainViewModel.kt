@@ -313,13 +313,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchError = null
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
-                runCatching { com.pixeltune.app.data.MutopiaClient.searchSmart(query) }
+                runCatching { com.pixeltune.app.data.ScoreSearchClient.searchSmart(query) }
             }
             searching = false
             r.onSuccess { out ->
                 searchResults = out.hits
                 searchTranslatedTo = if (out.translated) out.usedQuery else null
-                if (out.hits.isEmpty()) searchError = "没有找到相关乐谱，换个关键词试试"
+                if (out.hits.isEmpty()) {
+                    searchError = out.warnings.joinToString("\n").ifBlank { "没有找到相关乐谱，换个关键词试试" }
+                }
             }.onFailure {
                 searchResults = emptyList()
                 searchError = it.message ?: "搜索失败"
@@ -340,7 +342,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         if (c.isLetterOrDigit() || c.code in 0x4E00..0x9FA5) c else '_'
                     }.joinToString("").take(40).ifBlank { "score" }
                     val dest = File(dir, "$safe.mid")
-                    com.pixeltune.app.data.MutopiaClient.downloadTo(hit.midiUrl, dest)
+                    dest.writeBytes(com.pixeltune.app.data.ScoreSearchClient.downloadMidi(hit))
                     androidx.core.content.FileProvider.getUriForFile(
                         app, "${app.packageName}.fileprovider", dest
                     )

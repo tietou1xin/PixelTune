@@ -13,10 +13,10 @@ NES 的四个声道（Pulse ×2 / Triangle / Noise）上，用带限波表的芯
 ### 1. 安装 APK
 
 ```
-dist/PixelTune-1.3.0-release.apk
+dist/PixelTune-1.3.1-release.apk
 ```
 
-`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10300`。当前 release 包使用 debug 签名，
+`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10301`。当前 release 包使用 debug 签名，
 仅供安装测试；上架前需要替换为生产 keystore（见 `docs/DEVELOPMENT_PLAN.md`）。
 
 ### 2. 使用流程
@@ -25,10 +25,15 @@ dist/PixelTune-1.3.0-release.apk
 
 1. 首页选择「从乐谱创建 8-bit」：导入 MIDI / MusicXML / 简谱文本，或使用内置示例。
 2. 也可以通过「乐谱搜索」检索 Mutopia 公有领域曲库，或「图片简谱」拍照/选图 OCR 后校对。
+   当前搜索配置 **2 个来源**：
+   - **Mutopia Project**（默认，当前网络稳定可达；古典/民谣）；
+   - **Public Domain MIDI**（GitHub 上 1,014 份 CC0/公有领域 MIDI，仅在 Mutopia 无结果时尝试）。
+     注意：当前手机网络无法解析 GitHub 域名，此来源可能不可用，界面会提示。
 3. 在导入页确认格式、BPM、音符数与预计时长。
 4. 选择音源风格（NES / Game Boy / Arcade / Retro Synth）与质量档位。
 5. 开始转换（通知栏显示真实阶段进度，可取消）。
-6. 试听页 A/B 对比原曲与 8-bit 结果，查看 BPM、调性、旋律置信度。
+6. 试听页 A/B 对比「原曲」与 8-bit 结果，查看 BPM、调性、旋律置信度。
+   - 音频输入播放原音频；乐谱输入播放转换时生成的**钢琴参考音轨**（乐谱没有原始录音）。
 7. 导出 WAV 到任意文件夹，或直接系统分享。
 
 **辅助路径（音频）**
@@ -55,7 +60,7 @@ dist/PixelTune-1.3.0-release.apk
 ```bash
 cd android
 
-# 单元测试（引擎 23 个 + App 11 个，共 34 个）
+# 单元测试（引擎 29 个 + App 13 个，共 42 个）
 ../tools/gradle.sh test
 
 # 构建
@@ -138,10 +143,12 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装）
 3. **调性检测**：相对大调/小调天然歧义，UI 标注“推测”；“调性吸附”默认关闭。
 4. **不做音源分离**：没有 Demucs 类模型，密集复调段落只能保留最显著的一条旋律线。
 5. **MP3 导出未开放**：v1 只导出 WAV（避免引入 LAME 的许可与包体成本）。
-6. **大模型识谱是可选联网功能**：默认关闭，需用户配置密钥；模型可能读错八度/时值，必须人工校对。
-7. **乐谱搜索依赖海外站点**：Mutopia 服务器在加拿大，冷启动可能较慢；已加长超时并自动重试一次。
-8. **长音频**：4 分钟歌曲已在真机跑通；>10 分钟未实测。
-9. **密集人声流行曲的旋律保真度**：与独立人声参考对比 83%；仍未解决人声与和声叠层混合。
+6. **图片简谱 OCR 只能给初稿**：普通 OCR 读不出八度点与减时线，清洗后音高大致正确、节奏偏平均；
+   要更准请用可选的 AI 识谱，并始终人工校对。
+7. **大模型识谱是可选联网功能**：默认关闭，需用户配置密钥；模型可能读错八度/时值，必须人工校对。
+8. **乐谱搜索依赖海外站点**：Mutopia 服务器在加拿大，冷启动可能较慢；已加长超时并自动重试一次。
+9. **长音频**：4 分钟歌曲已在真机跑通；>10 分钟未实测。
+10. **密集人声流行曲的旋律保真度**：与独立人声参考对比 83%；仍未解决人声与和声叠层混合。
 
 ---
 
@@ -149,8 +156,8 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装）
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `dist/PixelTune-1.3.0-release.apk` | 15MB | 见 `dist/SHA256SUMS.txt` |
-| `dist/PixelTune-1.3.0-debug.apk` | 21MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.3.1-release.apk` | 15MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.3.1-debug.apk` | 26MB | 见 `dist/SHA256SUMS.txt` |
 
 `apksigner verify` 通过；release 包当前使用 debug keystore 签名，仅供安装测试。
 

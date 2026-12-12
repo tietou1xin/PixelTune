@@ -24,11 +24,14 @@ object AiScoreClient {
     private const val PROMPT = """
 你是一个简谱（数字谱）识别器。请把图片中的简谱转换成纯文本简谱，规则：
 - 音级用 1 2 3 4 5 6 7，休止用 0；
-- 八度：数字后加 ' 表示高八度，加 , 表示低八度（可重复）；
-- 时值：数字后加 _ 表示减半拍（可重复），加 - 表示延长一拍，加 . 表示附点；
-- 小节线用 |；
-- 如果图上有调性和速度（例如 1=Bb、bpm=130），在开头写成两行：key=Bb 与 bpm=130；
-- 只输出简谱文本本身，不要任何解释、不要 Markdown 代码块、不要标点说明。
+- 数字上方的点表示高八度，用 ' 表示；下方的点表示低八度，用 , 表示（可重复）；
+- 数字下方的横线表示减时：一条 _ 表示八分音符，两条 __ 表示十六分音符；
+- 数字后加 - 表示延长一拍，加 . 表示附点；
+- 小节线用 |；反复记号请展开成实际演奏顺序，不要输出 :||；
+- 不要输出歌词、歌名、作者、速度术语或任何解释；
+- 如果图上有调性和速度（例如 1=#G、♩=88），在开头写成两行：key=G# 与 bpm=88；
+- 只输出简谱文本本身，不要 Markdown 代码块；
+- 看不清的音请按最接近的音输出，宁可留空也不要凭感觉补旋律。
 """
 
     fun recognize(imageBytes: ByteArray, mime: String, cfg: AiConfig): String {
@@ -60,7 +63,7 @@ object AiScoreClient {
                 }
             )
             put("temperature", 0)
-            put("max_tokens", 1200)
+            put("max_tokens", 4000)
         }
 
         val conn = URL(cfg.baseUrl).openConnection() as HttpURLConnection
@@ -136,7 +139,7 @@ object AiScoreClient {
                 }
             )
             put("temperature", 0)
-            put("max_tokens", 1500)
+            put("max_tokens", 4000)
         }
         val body = post(cfg, payload)
         val content = runCatching {

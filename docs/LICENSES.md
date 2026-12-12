@@ -19,9 +19,10 @@ PixelTune v1 的运行时依赖为 Apache-2.0、Google Play Services 条款或 A
 | DataStore Preferences | 1.1.1 | Apache-2.0 |
 | Media3 (ExoPlayer) | 1.5.1 | Apache-2.0 |
 | kotlinx-coroutines-android | 1.9.0 | Apache-2.0 |
-| ML Kit Text Recognition (Play Services) | 19.0.1 | Google Play Services 条款（免费，非 Apache） |
+| ML Kit Text Recognition (Play Services, Latin) | 19.0.1 | Google Play Services 条款（免费，非 Apache） |
+| ML Kit Text Recognition (Play Services, Chinese) | 16.0.1 | Google Play Services 条款（免费，非 Apache） |
 
-> ML Kit 仅用于本机图片 OCR；不联网、不上传图片。若未来改用离线 bundled 模型，APK 会增加约 4MB。
+> ML Kit 仅用于本机图片 OCR；不联网、不上传图片。中文识别器用于更稳地切分“歌词 + 简谱”混排；模型由 Play Services 提供。
 
 ## 平台能力（非打包依赖）
 

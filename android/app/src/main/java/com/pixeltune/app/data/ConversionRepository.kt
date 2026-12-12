@@ -92,6 +92,7 @@ class ConversionRepository(private val context: Context) {
         entity?.outputPath?.let { path ->
             runCatching { File(path).delete() }
         }
+        runCatching { File(File(context.filesDir, "exports"), "pixeltune_${id}_ref.wav").delete() }
         dao.delete(id)
     }
 

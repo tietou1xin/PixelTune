@@ -82,7 +82,7 @@ fun ScoreSearchScreen(
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(8.dp))
             Text(
-                "搜索公有领域乐谱（古典 / 民谣 / 练习曲）",
+                "搜索公有领域乐谱（古典 / 民谣 / 儿歌 / 国歌）",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
             )
@@ -131,7 +131,7 @@ fun ScoreSearchScreen(
                         Text(vm.searchError ?: "", color = Violet, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "乐谱来源：Mutopia Project（公有领域，需联网）",
+                            "来源：Mutopia Project + Public Domain MIDI（CC0 / 公有领域）",
                             color = TextSecondary, style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -203,8 +203,9 @@ fun ScoreSearchScreen(
                                 Text(
                                     listOfNotNull(
                                         hit.composer.takeIf { it.isNotBlank() },
-                                        hit.instrumentation.takeIf { it.isNotBlank() }
-                                    ).joinToString(" · ").ifEmpty { "MIDI" },
+                                        hit.instrumentation.takeIf { it.isNotBlank() },
+                                        hit.source
+                                    ).joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary,
                                     maxLines = 1,
