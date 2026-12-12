@@ -21,11 +21,11 @@ object ReferenceSynth {
     private const val ATTACK_SEC = 0.006
     private const val DECAY_RATE = 2.2
 
-    /** 渲染单声道 FloatArray（44.1kHz 默认）。 */
+    /** 渲染单声道 FloatArray（44.1kHz 默认）。只渲染乐谱本身的音符，不自动补伴奏。 */
     fun render(score: ParsedScore, sampleRate: Int = 44100): FloatArray {
-        val events = ScoreToEvents.toMusicEvents(score, autoDrums = false)
-        val beatSec = 60.0 / events.bpm.coerceAtLeast(20.0)
-        val totalSec = (events.duration + 0.5).coerceAtLeast(0.6)
+        val bpm = score.bpm.coerceIn(20.0, 400.0)
+        val beatSec = 60.0 / bpm
+        val totalSec = (score.totalBeats * beatSec + 0.6).coerceAtLeast(0.6)
         val n = (totalSec * sampleRate).toInt().coerceAtLeast(1)
         val mix = FloatArray(n)
 
@@ -50,28 +50,23 @@ object ReferenceSynth {
             }
         }
 
-        for (note in events.melody) {
-            addTone(note.pitch, note.start, note.dur, note.velocity, 0.9f)
+        for (track in score.tracks) {
+            for (note in track.notes) {
+                if (note.voiceHint == VoiceHint.DRUM) continue
+                val gain = when (note.voiceHint) {
+                    VoiceHint.BASS -> 0.55f
+                    VoiceHint.HARMONY -> 0.34f
+                    else -> 0.9f
+                }
+                addTone(
+                    note.pitch,
+                    note.startBeat * beatSec,
+                    note.durBeats * beatSec,
+                    note.velocity,
+                    gain
+                )
+            }
         }
-        for (note in events.bass) {
-            addTone(note.pitch, note.start, note.dur, note.velocity, 0.55f)
-        }
-
-        // 和弦：按段铺成中音区三和弦，避免与旋律抢频段
-        val fifth = 7
-        for (chord in events.chords) {
-            val start = chord.startBeat * beatSec
-            val dur = (chord.endBeat - chord.startBeat) * beatSec
-            if (dur <= 0.01) continue
-            val minor = chord.quality.contains("m", ignoreCase = true) &&
-                !chord.quality.contains("maj", ignoreCase = true)
-            val third = if (minor) 3 else 4
-            val root = 60 + chord.root
-            addTone(root, start, dur, 0.55f, 0.28f)
-            addTone(root + third, start, dur, 0.50f, 0.24f)
-            addTone(root + fifth, start, dur, 0.50f, 0.22f)
-        }
-
         return Mastering.finalize(mix, sampleRate)
     }
 
