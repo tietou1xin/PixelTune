@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 像素风的 “P” + 播放三角，用方块拼出 -->
+    <group android:translateX="27" android:translateY="27">
+        <path android:fillColor="#9B7BFF" android:pathData="M0,0h8v8h-8z" />
+        <path android:fillColor="#9B7BFF" android:pathData="M8,0h8v8h-8z" />
+        <path android:fillColor="#9B7BFF" android:pathData="M16,0h8v8h-8z" />
+        <path android:fillColor="#9B7BFF" android:pathData="M24,0h8v8h-8z" />
+        <path android:fillColor="#9B7BFF" android:pathData="M32,0h8v8h-8z" />
+        <path android:fillColor="#9B7BFF" android:pathData="M0,8h8v8h-8z" />
+        <path android:fillColor="#9B7BFF" android:pathData="M32,8h8v8h-8z" />
+        <path android:fillColor="#6AA8FF" android:pathData="M40,8h8v8h-8z" />
+        <path android:fillColor="#9B7BFF" android:pathData="M0,16h8v8h-8z" />
+        <path android:fillColor="#4FE3E0" android:pathData="M32,16h8v8h-8z" />
+        <path android:fillColor="#4FE3E0" android:pathData="M40,16h8v8h-8z" />
+        <path android:fillColor="#9B7BFF" android:pathData="M0,24h8v8h-8z" />
+        <path android:fillColor="#4FE3E0" android:pathData="M32,24h8v8h-8z" />
+        <path android:fillColor="#4FE3E0" android:pathData="M40,24h8v8h-8z" />
+        <path android:fillColor="#9B7BFF" android:pathData="M0,32h8v8h-8z" />
+        <path android:fillColor="#4FE3E0" android:pathData="M32,32h8v8h-8z" />
+        <path android:fillColor="#9B7BFF" android:pathData="M8,32h8v8h-8z" />
+        <path android:fillColor="#9B7BFF" android:pathData="M16,32h8v8h-8z" />
+        <path android:fillColor="#9B7BFF" android:pathData="M24,32h8v8h-8z" />
+        <path android:fillColor="#9B7BFF" android:pathData="M0,40h8v8h-8z" />
+        <path android:fillColor="#9B7BFF" android:pathData="M0,48h8v8h-8z" />
+        <path android:fillColor="#6AA8FF" android:pathData="M16,44h8v8h-8z" />
+        <path android:fillColor="#6AA8FF" android:pathData="M24,44h8v8h-8z" />
+        <path android:fillColor="#6AA8FF" android:pathData="M32,44h8v8h-8z" />
+        <path android:fillColor="#6AA8FF" android:pathData="M24,52h8v8h-8z" />
+    </group>
+</vector>

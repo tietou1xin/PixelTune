@@ -1,0 +1,27 @@
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+*.iml
+
+# Gradle / Android build outputs
+.gradle/
+.kotlin/
+**/build/
+local.properties
+captures/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Reproducible generated audio (make_testdata.py / out)
+prototype/testdata/*.wav
+prototype/testdata/real/
+prototype/out/
+
+# Large build artifacts (keep SHA256SUMS.txt and screenshots)
+dist/*.apk
+dist/*.wav

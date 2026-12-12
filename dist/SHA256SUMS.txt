@@ -1,0 +1,2 @@
+6bbb45e1bb46be3d14fd7ca07bf03b3a6e96344565ae3b88ba703b088c6205ae  PixelTune-1.3-debug.apk
+50aa6bffdeb38e1c65f487f6f74053dd69ec09e76b75c2c346465339c15e521a  PixelTune-1.3-release.apk

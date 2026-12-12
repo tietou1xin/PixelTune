@@ -1,0 +1,67 @@
+{
+ "name": "rock",
+ "bpm": 140,
+ "key": "A minor",
+ "bars": 12,
+ "style": "rock",
+ "beat_sec": 0.42857142857142855,
+ "duration": 22.57140589569161,
+ "chords": [
+  "Am",
+  "F",
+  "C",
+  "G"
+ ],
+ "melody": [
+  {
+   "start": 0.0,
+   "dur": 0.8571,
+   "pitch": 69
+  },
+  {
+   "start": 0.8571,
+   "dur": 0.4286,
+   "pitch": 71
+  },
+  {
+   "start": 1.2857,
+   "dur": 0.4286,
+   "pitch": 72
+  },
+  {
+   "start": 1.7143,
+   "dur": 0.8571,
+   "pitch": 69
+  },
+  {
+   "start": 2.5714,
+   "dur": 0.8571,
+   "pitch": 67
+  },
+  {
+   "start": 3.4286,
+   "dur": 0.8571,
+   "pitch": 64
+  },
+  {
+   "start": 4.2857,
+   "dur": 0.4286,
+   "pitch": 67
+  },
+  {
+   "start": 4.7143,
+   "dur": 0.4286,
+   "pitch": 69
+  },
+  {
+   "start": 5.1429,
+   "dur": 0.8571,
+   "pitch": 71
+  },
+  {
+   "start": 6.0,
+   "dur": 0.8571,
+   "pitch": 72
+  }
+ ]
+}

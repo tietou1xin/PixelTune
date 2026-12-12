@@ -1,0 +1,62 @@
+{
+ "name": "vocal",
+ "bpm": 100,
+ "key": "C major",
+ "bars": 8,
+ "style": "vocal",
+ "beat_sec": 0.6,
+ "duration": 21.2,
+ "chords": [
+  "C",
+  "F",
+  "C",
+  "G"
+ ],
+ "melody": [
+  {
+   "start": 0.0,
+   "dur": 1.2,
+   "pitch": 64
+  },
+  {
+   "start": 1.2,
+   "dur": 0.6,
+   "pitch": 67
+  },
+  {
+   "start": 1.8,
+   "dur": 0.6,
+   "pitch": 69
+  },
+  {
+   "start": 2.4,
+   "dur": 1.2,
+   "pitch": 67
+  },
+  {
+   "start": 3.6,
+   "dur": 1.2,
+   "pitch": 64
+  },
+  {
+   "start": 4.8,
+   "dur": 1.2,
+   "pitch": 62
+  },
+  {
+   "start": 6.0,
+   "dur": 0.6,
+   "pitch": 65
+  },
+  {
+   "start": 6.6,
+   "dur": 0.6,
+   "pitch": 67
+  },
+  {
+   "start": 7.2,
+   "dur": 2.4,
+   "pitch": 69
+  }
+ ]
+}
