@@ -1,8 +1,9 @@
 # 第三方依赖与许可
 
-最后更新：2026-12-11
+最后更新：2026-12-12
 
-PixelTune v1 的运行时依赖全部为 Apache-2.0 或 Android 平台 API，可商用。
+PixelTune v1 的运行时依赖为 Apache-2.0、Google Play Services 条款或 Android 平台 API；可商用，
+但分发时需在应用内保留许可声明。
 
 ## Android / Kotlin 运行时依赖
 
@@ -18,6 +19,9 @@ PixelTune v1 的运行时依赖全部为 Apache-2.0 或 Android 平台 API，可
 | DataStore Preferences | 1.1.1 | Apache-2.0 |
 | Media3 (ExoPlayer) | 1.5.1 | Apache-2.0 |
 | kotlinx-coroutines-android | 1.9.0 | Apache-2.0 |
+| ML Kit Text Recognition (Play Services) | 19.0.1 | Google Play Services 条款（免费，非 Apache） |
+
+> ML Kit 仅用于本机图片 OCR；不联网、不上传图片。若未来改用离线 bundled 模型，APK 会增加约 4MB。
 
 ## 平台能力（非打包依赖）
 
@@ -25,6 +29,15 @@ PixelTune v1 的运行时依赖全部为 Apache-2.0 或 Android 平台 API，可
 | --- | --- |
 | MediaExtractor / MediaCodec | 系统解码，支持 MP3/AAC/FLAC/WAV/OGG 由设备决定 |
 | Storage Access Framework | 文件读写，无存储权限 |
+
+## 在线服务（可选，非打包依赖）
+
+| 服务 | 用途 | 数据传输 |
+| --- | --- | --- |
+| Mutopia Project (`mutopiaproject.org`) | 搜索/下载公有领域 MIDI | 仅搜索关键词 |
+| OpenAI 兼容接口（用户配置） | 图片简谱识别 / 文本整理 | 用户确认后上传图片或简谱文本 |
+
+Mutopia 上的乐谱为公有领域或自由许可（Commons/CC），下载后的 MIDI 仅在本地解析，不随 APK 分发。
 
 ## 未采用的方案（评估记录）
 

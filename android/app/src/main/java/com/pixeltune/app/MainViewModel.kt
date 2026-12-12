@@ -265,6 +265,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 让大模型只做格式整理（不改音高、不增删音符），用于 OCR 后的简谱文本。 */
+    fun refineWithAi(text: String, onResult: (String?, String?) -> Unit) {
+        if (aiBusy) return
+        if (text.isBlank()) {
+            onResult(null, "请先输入或识别简谱")
+            return
+        }
+        aiBusy = true
+        viewModelScope.launch {
+            val cfg = aiConfig
+            val r = withContext(Dispatchers.IO) {
+                runCatching { com.pixeltune.app.data.AiScoreClient.refine(text, cfg) }
+            }
+            aiBusy = false
+            r.onSuccess { onResult(it, null) }
+                .onFailure { onResult(null, it.message ?: "AI 整理失败") }
+        }
+    }
+
     // ---------------- 乐谱搜索（Mutopia 公有领域库） ----------------
 
     var searchQuery by mutableStateOf("")
@@ -308,12 +327,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 下载搜索结果里的 MIDI 并进入乐谱导入页。 */
-    fun importSearchHit(hit: com.pixeltune.app.data.ScoreHit, onDone: (Boolean) -> Unit) {
+    /** 下载搜索结果里的 MIDI 并进入乐谱导入页。error 为 null 表示成功。 */
+    fun importSearchHit(hit: com.pixeltune.app.data.ScoreHit, onDone: (String?) -> Unit) {
         if (downloadingKey != null) return
         downloadingKey = hit.midiUrl
         viewModelScope.launch {
-            val uri = withContext(Dispatchers.IO) {
+            val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val app = getApplication<Application>()
                     val dir = File(app.filesDir, "inbox").apply { mkdirs() }
@@ -325,14 +344,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     androidx.core.content.FileProvider.getUriForFile(
                         app, "${app.packageName}.fileprovider", dest
                     )
-                }.getOrNull()
+                }
             }
             downloadingKey = null
-            if (uri != null) {
+            result.onSuccess { uri ->
                 pickScore(uri, displayName = "${hit.title}.mid")
-                onDone(true)
-            } else {
-                onDone(false)
+                onDone(null)
+            }.onFailure {
+                onDone(it.message ?: "乐谱下载失败，请重试")
             }
         }
     }

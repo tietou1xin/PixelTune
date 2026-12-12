@@ -35,6 +35,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +65,7 @@ fun ScoreSearchScreen(
     onBack: () -> Unit
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    var actionError by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         containerColor = Ink,
@@ -100,8 +105,10 @@ fun ScoreSearchScreen(
                 Button(
                     onClick = {
                         keyboard?.hide()
+                        actionError = null
                         vm.searchScores(vm.searchQuery)
                     },
+                    enabled = !vm.searching,
                     modifier = Modifier.height(52.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Violet, contentColor = Ink)
@@ -148,6 +155,18 @@ fun ScoreSearchScreen(
                 }
             }
 
+            actionError?.let { msg ->
+                Spacer(Modifier.height(8.dp))
+                SurfaceCard(Modifier.fillMaxWidth()) {
+                    Text(msg, color = Violet, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "可重试，或换一个关键词。部分网络下访问海外乐谱库较慢。",
+                        color = TextSecondary, style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
             if (vm.searchResults.isNotEmpty() && !vm.searching) {
                 Text(
                     "找到 ${vm.searchResults.size} 条结果",
@@ -166,7 +185,10 @@ fun ScoreSearchScreen(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             if (vm.downloadingKey == null) {
-                                vm.importSearchHit(hit) { ok -> if (ok) onImported() }
+                                actionError = null
+                                vm.importSearchHit(hit) { err ->
+                                    if (err == null) onImported() else actionError = err
+                                }
                             }
                         }
                     ) {

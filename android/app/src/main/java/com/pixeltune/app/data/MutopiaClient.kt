@@ -24,6 +24,7 @@ data class ScoreHit(
 object MutopiaClient {
 
     private const val BASE = "https://www.mutopiaproject.org/cgibin/make-table.cgi?searchingfor="
+    private const val UA = "PixelTune/1.3"
     private val TABLE = Regex(
         "<table class=\"table-bordered result-table\">(.*?)</table>",
         setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
@@ -37,9 +38,10 @@ object MutopiaClient {
     fun search(query: String): List<ScoreHit> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
-        val url = BASE + URLEncoder.encode(q, "UTF-8")
-        val html = getText(url)
-        return parse(html).take(30)
+        // CGI 同时接受 + 与 %20，用 %20 更稳妥（部分代理会把 + 当成路径字符）
+        val encoded = URLEncoder.encode(q, "UTF-8").replace("+", "%20")
+        val html = getText(BASE + encoded)
+        return parseHtml(html).take(30)
     }
 
     /**
@@ -111,15 +113,19 @@ object MutopiaClient {
 
     fun downloadMidi(midiUrl: String): ByteArray {
         val conn = URL(midiUrl).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15000
-        conn.readTimeout = 25000
+        conn.connectTimeout = 20000
+        conn.readTimeout = 45000
         conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", "PixelTune/1.1")
+        conn.setRequestProperty("User-Agent", UA)
         return try {
             if (conn.responseCode !in 200..299) {
                 throw NetworkException("下载失败：HTTP ${conn.responseCode}")
             }
             conn.inputStream.use { it.readBytes() }
+        } catch (e: NetworkException) {
+            throw e
+        } catch (e: Exception) {
+            throw NetworkException("MIDI 下载失败：${e.message ?: "网络异常"}", e)
         } finally {
             conn.disconnect()
         }
@@ -131,26 +137,38 @@ object MutopiaClient {
         return dest
     }
 
+    /**
+     * Mutopia 服务器在海外，冷启动（DNS + TLS + 查询）可能需要 10–20 秒，
+     * 这里给足超时并失败重试一次，避免手机上首次搜索直接报“无法连接”。
+     */
     private fun getText(url: String): String {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 12000
-        conn.readTimeout = 20000
-        conn.setRequestProperty("User-Agent", "PixelTune/1.1")
-        return try {
-            if (conn.responseCode !in 200..299) {
-                throw NetworkException("网络错误：HTTP ${conn.responseCode}")
+        var last: Exception? = null
+        repeat(2) { attempt ->
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 20000
+            conn.readTimeout = 45000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", UA)
+            try {
+                if (conn.responseCode !in 200..299) {
+                    throw NetworkException("网络错误：HTTP ${conn.responseCode}")
+                }
+                return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            } catch (e: NetworkException) {
+                last = e
+            } catch (e: Exception) {
+                last = NetworkException("无法连接乐谱库，请检查网络（${e.message ?: "超时"}）", e)
+            } finally {
+                conn.disconnect()
             }
-            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } catch (e: NetworkException) {
-            throw e
-        } catch (e: Exception) {
-            throw NetworkException("无法连接乐谱库，请检查网络", e)
-        } finally {
-            conn.disconnect()
+            // 第一次失败后短暂退避再试，冷启动 DNS/TLS 失败常可恢复
+            if (attempt == 0) runCatching { Thread.sleep(800) }
         }
+        throw last ?: NetworkException("无法连接乐谱库，请检查网络")
     }
 
-    private fun parse(html: String): List<ScoreHit> {
+    /** 解析 Mutopia 搜索页。internal 便于用固定 HTML 做回归测试（不访问网络）。 */
+    internal fun parseHtml(html: String): List<ScoreHit> {
         val out = ArrayList<ScoreHit>()
         for (m in TABLE.findAll(html)) {
             val block = m.groupValues[1]
@@ -161,13 +179,27 @@ object MutopiaClient {
             composer = composer.removePrefix("by ").substringBefore("(").trim()
             val mid = MID.find(block)?.groupValues?.get(1) ?: continue
             val instrumentation = cells.getOrNull(4)?.takeIf { it.startsWith("for ") }?.removePrefix("for ") ?: ""
-            val fullUrl = if (mid.startsWith("http")) mid else "https://www.mutopiaproject.org/$mid"
+            val fullUrl = when {
+                mid.startsWith("http") -> mid
+                mid.startsWith("//") -> "https:$mid"
+                else -> URL(URL("https://www.mutopiaproject.org/cgibin/"), mid).toExternalForm()
+            }
             out.add(ScoreHit(title, composer, fullUrl, instrumentation))
         }
         return out
     }
 
     private fun clean(s: String): String =
-        TAG.replace(s, " ").replace("&nbsp;", " ").replace("&amp;", "&")
-            .replace(Regex("\\s+"), " ").trim()
+        unescape(TAG.replace(s, " ")).replace(Regex("\\s+"), " ").trim()
+
+    private fun unescape(s: String): String {
+        var t = s.replace("&nbsp;", " ").replace("&amp;", "&")
+            .replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'")
+            .replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&ndash;", "–").replace("&mdash;", "—")
+        t = Regex("&#(\\d+);").replace(t) { m ->
+            m.groupValues[1].toIntOrNull()?.let { code -> String(Character.toChars(code)) } ?: m.value
+        }
+        return t
+    }
 }

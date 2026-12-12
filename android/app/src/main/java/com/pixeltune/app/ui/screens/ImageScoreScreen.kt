@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -84,6 +83,7 @@ fun ImageScoreScreen(
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var showAiSettings by remember { mutableStateOf(false) }
     var showAiConfirm by remember { mutableStateOf(false) }
+    var showAiRefineConfirm by remember { mutableStateOf(false) }
     var aiError by remember { mutableStateOf<String?>(null) }
 
     fun runAi(u: Uri) {
@@ -207,7 +207,26 @@ fun ImageScoreScreen(
             }
 
             Spacer(Modifier.height(16.dp))
-            Text("识别结果（请校对）", style = MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("识别结果（请校对）", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = {
+                        when {
+                            text.isBlank() -> status = "请先输入或识别简谱"
+                            vm.aiConfig.enabled -> showAiRefineConfirm = true
+                            else -> showAiSettings = true
+                        }
+                    },
+                    enabled = !vm.aiBusy
+                ) {
+                    if (vm.aiBusy) {
+                        CircularProgressIndicator(Modifier.size(16.dp), color = Cyan, strokeWidth = 2.dp)
+                    } else {
+                        Text("AI 整理格式", color = Cyan, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
             Spacer(Modifier.height(4.dp))
             Text(
                 "把数字改成正确的简谱：1-7 为音级，0 为休止；' 升八度，, 降八度；" +
@@ -256,6 +275,31 @@ fun ImageScoreScreen(
                 }) { Text("上传并识别", color = Violet) }
             },
             dismissButton = { TextButton(onClick = { showAiConfirm = false }) { Text("取消") } }
+        )
+    }
+
+    if (showAiRefineConfirm) {
+        AlertDialog(
+            onDismissRequest = { showAiRefineConfirm = false },
+            title = { Text("上传简谱文本？") },
+            text = {
+                Text("会把当前编辑器里的简谱文本发送到你配置的大模型服务，用于修正空格、粘连数字和全角符号。提示词要求它不改音高、不增删音符，但结果仍需你校对。")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showAiRefineConfirm = false
+                    aiError = null
+                    vm.refineWithAi(text) { result, err ->
+                        if (result != null) {
+                            text = result
+                            status = "AI 已整理格式，请务必校对"
+                        } else {
+                            aiError = err ?: "AI 整理失败"
+                        }
+                    }
+                }) { Text("整理", color = Violet) }
+            },
+            dismissButton = { TextButton(onClick = { showAiRefineConfirm = false }) { Text("取消") } }
         )
     }
 

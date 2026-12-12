@@ -148,9 +148,9 @@ cd prototype && python3 evaluate_real.py ../dist/real_greensleeves_nes.wav testd
 python3 tools/device_smoke.py
 ```
 
-## 7. 乐谱路径验证（2026-12-12）
+## 8. 乐谱路径验证（2026-12-12）
 
-### 7.1 单元测试（`ScorePipelineTest` / `ScoreFormatsTest`）
+### 8.1 单元测试（`ScorePipelineTest` / `ScoreFormatsTest`）
 
 | 用例 | 断言 | 结果 |
 | --- | --- | --- |
@@ -161,7 +161,7 @@ python3 tools/device_smoke.py
 | 简谱 | 级数/八度/时值（含 `-` `_`）；休止推进 | 通过 |
 | 纯旋律自动伴奏 | 自动生成和弦且渲染出 triangle 贝斯 | 通过 |
 
-### 7.2 简谱往返精度
+### 8.2 简谱往返精度
 
 把已验证的副歌 MIDI 转写成简谱文本（自动补休止/八度），再解析回 MIDI：
 
@@ -169,7 +169,7 @@ python3 tools/device_smoke.py
 notes=43  pitchExact=43/43  startExact=43/43
 ```
 
-### 7.3 端到端渲染
+### 8.3 端到端渲染
 
 | 输入 | 音符 | 耗时 | 输出 |
 | --- | --- | --- | --- |
@@ -177,7 +177,7 @@ notes=43  pitchExact=43/43  startExact=43/43
 | 副歌简谱（纯旋律） | 43 | 90 ms | 11.9s，自动 11 段和弦 + 贝斯 + 琶音 |
 | 内置示例简谱（A 小调，38s） | 39 | 214 ms | 38.7s，203 chip 事件 |
 
-### 7.4 复现命令
+### 8.4 复现命令
 
 ```bash
 # 乐谱 → WAV（CLI）
@@ -187,3 +187,42 @@ cd android && ../tools/gradle.sh :audioengine:score \
 # 引擎全部测试
 cd android && ../tools/gradle.sh :audioengine:test
 ```
+
+## 9. v1.2 / v1.3 验证（2026-12-12）
+
+### 9.1 单元测试（App 模块）
+
+| 套件 | 用例 | 结果 |
+| --- | --- | --- |
+| `AiScoreClientTest` | 响应清洗（去围栏/解释、保留 key/bpm 头）、MIME 嗅探 | 3/3 通过 |
+| `MutopiaClientTest` | 固定 HTML 解析出 ≥5 条、相对 `.mid` 链接补全、中文别名扩展 | 3/3 通过 |
+
+App 合计 11 个、引擎 23 个，共 **34 个单测全绿**（`./tools/gradle.sh test`）。
+
+### 9.2 真机：Galaxy S23 Ultra（Android 16 / arm64）
+
+| 场景 | 结果 |
+| --- | --- |
+| 乐谱搜索 “Beethoven” | 10 条结果 |
+| 下载 Sonata No.1（1675 音符）→ 转换 | 3:11 成品，成功 |
+| 图片简谱：测试图 → OCR → 校对 → 转换 | 130 BPM / 22 音，成功 |
+| 设置弹窗 / 未配置引导 / 卡片文案 | 验证通过（v1.3） |
+
+### 9.3 Mutopia 网络实测（S23 Ultra，`curl` 直连）
+
+| 请求 | 耗时 |
+| --- | --- |
+| 首次冷启动（DNS + TLS + 查询） | 18.0s |
+| 后续 Beethoven | 4.6s |
+| 后续 Bach | 5.2s |
+| 后续 Canon | 2.5s |
+
+结论：解析逻辑本身正确；旧版 12s 连接 + 20s 读取超时对冷启动过于激进，是“搜索不管用”的主因。
+v1.3.0 改为 20s 连接 + 45s 读取，并失败自动重试一次；下载失败会在页面显示原因。
+该修复已通过固定 HTML 单测，真机搜索回归待设备解锁后补记。
+
+### 9.4 v1.3.0 交付检查
+
+- `versionCode=10300`、`versionName=1.3.0`（`aapt2 dump badging` 已确认）。
+- `apksigner verify` 通过（debug keystore）。
+- 移除未引用的 `crepe_tiny.onnx`（-1.9MB）；debug APK 25MB → 21MB。

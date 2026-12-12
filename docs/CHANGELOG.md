@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+### 2026-12-12 — v1.3.0：搜索修复、AI 整理、版本与文档收口
+
+**修复**
+- 乐谱搜索（Mutopia）“不管用”：根因是冷启动（DNS + TLS + 查询）实测 18s，超过旧版 20s 读取超时，
+  且失败后不重试。现在连接/读取超时改为 20s/45s，失败自动退避重试一次；查询参数用 `%20` 编码。
+- 搜索结果下载失败此前静默无反馈；现在会把原因显示在搜索页，并提供重试提示。
+- `.mid` 相对链接解析改为标准 URL 解析（支持 `../`、`//` 与绝对地址）。
+- 清理图片简谱页重复的 `AlertDialog` import。
+
+**新增**
+- 简谱「AI 整理格式」接入 UI：把 OCR 后的文本发给大模型只做格式修正，结果写回校对编辑器；
+  上传前二次确认，可随时取消。
+- `MutopiaClientTest`：固定 HTML 解析、相对链接补全、中文别名扩展（3 项）。
+- `parseHtml` 改为 `internal`，便于无网络回归测试。
+
+**变更**
+- 版本号统一：`versionName=1.3.0`、`versionCode=10300`；产物改名
+  `dist/PixelTune-1.3.0-{debug,release}.apk`，并重新生成 `dist/SHA256SUMS.txt`。
+- 保留 AI 默认接口为本机 Magpie 网关（测试用），可在设置中修改。
+- 删除未引用的 `assets/models/crepe_tiny.onnx`（-1.9MB）。
+- 文档同步：README / DEVELOPMENT_PLAN / TASKS / TEST_RESULTS 补齐 v1.2–v1.3 内容。
+
+**测试**
+- `./tools/gradle.sh test`：34 个单测全绿（引擎 23 + App 11）。
+- `assembleDebug` / `assembleRelease` 成功；`apksigner verify` 通过；versionCode/Name 已核验。
+
 ### 2026-12-12 — v1.3：可选「大模型识谱」
 
 **新增**

@@ -147,3 +147,26 @@ content:// URI
 **Android 集成**：`ConversionService` 新增 `ACTION_START_SCORE`；`MainViewModel.pickScore()` 在导入时即解析并显示格式/BPM/音符数；进度页对乐谱模式显示“解析乐谱 / 编排伴奏 / 芯片合成”专门阶段文案；首页新增“从乐谱创建”入口，并支持系统“用 PixelTune 打开” `.mid/.xml/.txt`。
 
 **约束**：乐谱解析全部纯 Kotlin，无第三方库；MusicXML 通过 `EntityResolver` 返回空，杜绝网络与 XXE。
+
+## 10. 乐谱获取与识谱（v1.2 / v1.3）
+
+乐谱入口有三条来源，最终都落到同一个 `ParsedScore`：
+
+```
+本地文件（SAF）──┐
+Mutopia 搜索 ────┼──► ParsedScore ──► ScoreToEvents ──► …
+图片 OCR / AI ───┘
+```
+
+| 组件 | 职责 | 边界 |
+| --- | --- | --- |
+| `MutopiaClient` | 搜索公有领域乐谱，解析结果表格，下载 `.mid` | 仅 HTTP GET + 正则解析，无第三方库；海外站点，超时 20/45s + 重试一次 |
+| `ScoreSearchScreen` | 关键词搜索/中文别名扩展/下载并导入 | 下载失败显示原因，不静默 |
+| ML Kit OCR | 本地图片文字识别 | 离线；数字/符号需清洗后再人工校对 |
+| `AiScoreClient` | 可选视觉识谱与文本整理（OpenAI 兼容） | 默认关闭；每次上传二次确认；密钥只在 DataStore |
+
+**设计取舍**：
+- 不把 OCR/AI 结果直接送进转换，而是统一进入“校对编辑器”，避免把识别错误当成转换质量差。
+- Mutopia 搜索使用公开网页而非 API（官方无稳定 API）；解析逻辑用固定 HTML fixture 做单测，
+  页面结构变化时能在 CI 发现。
+- 大模型只做“读图”或“格式整理”，不负责编曲决策，编曲仍由本地确定性算法完成。
