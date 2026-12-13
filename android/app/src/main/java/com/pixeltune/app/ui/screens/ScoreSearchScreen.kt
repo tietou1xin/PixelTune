@@ -257,7 +257,7 @@ fun ScoreSearchScreen(
                 Column {
                     Text(
                         "把公有领域 / CC0 乐谱镜像到 Gitee，仓库含 catalog.json 与 midi/ 目录。" +
-                            "作为 Mutopia 无结果时的兜底来源；不用于版权流行曲。",
+                            "配置后优先使用；不用于版权流行曲。",
                         style = MaterialTheme.typography.bodySmall, color = TextSecondary
                     )
                     Spacer(Modifier.height(8.dp))

@@ -225,9 +225,9 @@ cd android && ../tools/gradle.sh :audioengine:test
 v1.3.0 改为 20s 连接 + 45s 读取，并失败自动重试一次；下载失败会在页面显示原因。
 该修复已通过固定 HTML 单测，真机搜索回归待设备解锁后补记。
 
-### 9.4 v1.4.0 交付检查
+### 9.4 v1.4.1 交付检查
 
-- `versionCode=10400`、`versionName=1.4.0`（`aapt2 dump badging` 已确认）。
+- `versionCode=10401`、`versionName=1.4.1`（真机 `dumpsys package` 已确认）。
 - `apksigner verify` 通过（debug keystore）。
 - 移除 ML Kit / 普通 OCR 依赖；debug APK 26MB → 20MB，release 15MB → 13MB。
 
@@ -259,3 +259,13 @@ v1.3.1 曾用 Tesseract 对真实简谱图验证“普通 OCR + 清洗”链路�
 | 私有库 `access_token` 注入 | 通过（`token` 编码为查询参数） |
 
 尚未用真实 Gitee 仓库联调：需要用户提供仓库地址与令牌；代码路径已由本地 HTTP 服务器覆盖。
+
+### 9.7 真机回归：Galaxy S23 Ultra（v1.4.1，2026-12-13）
+
+| 场景 | 结果 |
+| --- | --- |
+| 示例简谱 → 转换 0:38 | 成功 |
+| 载入示例后「更换乐谱」 | 可重新打开文件选择器 |
+| 「原曲」参考轨播放 | 成功（AudioTrack started；38.4s；mean -12.4dB / max -1.0dB） |
+| 8-bit 播放与 A/B 切换 | 成功（进度/波形随源切换） |
+| 发现并修复 | `keyLabel` 被调性覆盖导致原曲误加载 `.mid`，已改为源文件后缀判定 |

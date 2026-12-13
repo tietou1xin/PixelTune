@@ -16,7 +16,8 @@
 | v1.2 | 乐谱搜索（Mutopia）+ 图片简谱 OCR | ✅ 真机验证（S23 Ultra） |
 | v1.3 | 可选大模型识谱 + 简谱整理 | ✅ 代码/单测；真实接口与真机 UI 待验 |
 | v1.3.1 | 图片 OCR 清洗、乐谱原声参考轨、双来源搜索 | ✅ 单测/构建；真机回归待解锁 |
-| v1.4 | 移除普通 OCR（AI-only）、本地模型、Gitee 配置、demo 修复 | ✅ 单测/构建；真机与真实模型待验 |
+| v1.4 | 移除普通 OCR（AI-only）、本地模型、Gitee 配置、demo 修复 | ✅ 单测/构建；真机验证 |
+| v1.4.1 | 真机验证、原曲参考轨播放修复 | ✅ S23 Ultra 验证 |
 
 ## Phase 0 交付物
 
@@ -49,7 +50,7 @@
 - 7 个页面：首页、导入、配置、进度、试听、导出、历史。
 - 前台服务转换（真实阶段进度、可取消、通知栏）。
 - Room 历史 + DataStore 默认值 + SAF 导入/导出 + 系统分享。
-- `PixelTune-1.4.0-debug.apk`（20MB）与 `PixelTune-1.4.0-release.apk`（13MB，debug key 签名）。
+- `PixelTune-1.4.1-debug.apk`（20MB）与 `PixelTune-1.4.1-release.apk`（13MB，debug key 签名）。
 
 ## v1.2 / v1.3 结果
 
@@ -64,6 +65,8 @@
 - v1.4：移除 ML Kit / 普通 OCR，图片识谱只走视觉模型；支持本地/局域网模型（无需密钥）；
   修复“载入 demo 后无法更换乐谱”；乐谱库改为可配置 Gitee / Git 静态库；
   引擎 29 + App 15 = 44 个单测全绿；版本号 1.4.0（10400）。
+- v1.4.1：修复乐谱记录 `keyLabel` 被调性覆盖后「原曲」误加载 `.mid/.jianpu` 的问题；
+  S23 Ultra 真机确认示例转换、更换乐谱、原曲参考轨与 8-bit A/B 播放。
 
 ## Phase 4 待办
 
@@ -78,7 +81,7 @@
 - [x] 自适应图标（向量像素风）
 - [x] release 构建产物
 - [x] 隐私政策草案（`docs/PRIVACY.md`）、开源许可清单（`docs/LICENSES.md`）
-- [x] 版本号统一（1.4.0 / versionCode 10400）
+- [x] 版本号统一（1.4.1 / versionCode 10401）
 - [ ] 生产签名 keystore（需用户提供）
 - [ ] 商店截图/描述文案
 - [ ] 设备兼容性矩阵测试

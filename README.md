@@ -13,10 +13,10 @@ NES 的四个声道（Pulse ×2 / Triangle / Noise）上，用带限波表的芯
 ### 1. 安装 APK
 
 ```
-dist/PixelTune-1.4.0-release.apk
+dist/PixelTune-1.4.1-release.apk
 ```
 
-`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10400`。当前 release 包使用 debug 签名，
+`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10401`。当前 release 包使用 debug 签名，
 仅供安装测试；上架前需要替换为生产 keystore（见 `docs/DEVELOPMENT_PLAN.md`）。
 
 ### 2. 使用流程
@@ -142,10 +142,11 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装、Gi
 
 ## 设备验证
 
-- **Galaxy S23 Ultra（Android 16 / arm64）**：v1.2 乐谱搜索、乐谱转换、SAF 导出已走通；v1.4 AI-only 识谱待回归。
+- **Galaxy S23 Ultra（Android 16 / arm64）**：v1.2 乐谱搜索、乐谱转换、SAF 导出已走通。
+  v1.4.1 真机已确认：示例简谱转换、「更换乐谱」入口、原曲参考轨与 8-bit A/B 播放。
 - **Redmi Note 8（Android 17）**：音频链路 23.4s 音频流水线 6.6s，34s FLAC 流水线 8.9s；4:05 歌曲解码 26s + 流水线 54s。
 - **Android 16 arm64 模拟器**：`python3 tools/device_smoke.py` 自动完成安装 → 推入 MP3 → 转换 → 拉回 WAV。
-- v1.4 图片识谱已改为纯视觉模型；真实接口与真机 UI 走查待解锁后补测。
+- v1.4 图片识谱已改为纯视觉模型；真实视觉接口待配置模型后补测。
 - 截图见 `dist/screenshot_home.png`、`dist/screenshot_preview.png`、`dist/screenshot_export.png`。
 
 ## 已知限制
@@ -163,12 +164,12 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装、Gi
 
 ---
 
-## 构建产物（2026-12-12）
+## 构建产物（2026-12-13）
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `dist/PixelTune-1.4.0-release.apk` | 13MB | 见 `dist/SHA256SUMS.txt` |
-| `dist/PixelTune-1.4.0-debug.apk` | 20MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.4.1-release.apk` | 13MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.4.1-debug.apk` | 20MB | 见 `dist/SHA256SUMS.txt` |
 
 `apksigner verify` 通过；release 包当前使用 debug keystore 签名，仅供安装测试。
 

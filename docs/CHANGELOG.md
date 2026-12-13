@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### 2026-12-13 — v1.4.1：真机验证与「原曲」播放修复
+
+**修复**
+- 乐谱记录转换完成后 `keyLabel` 会被写成调性（如 `A minor`），导致 `isScoreRecord()` 判定失败，
+  「原曲」错误地把 `.mid/.jianpu` 交给 ExoPlayer（`UnrecognizedInputFormatException`）。
+  改为同时按源文件后缀（`.mid/.midi/.musicxml/.mxl/.xml/.jianpu/.txt`）判断，兼容旧记录。
+- 真机验证参考轨：`pixeltune_8_ref.wav`（38.4s、44.1k 立体声）可正常播放，
+  `mean_volume -12.4dB / max -1.0dB`，与 8-bit 输出可 A/B 切换。
+
+**真机验证（Galaxy S23 Ultra / Android 16）**
+- 示例简谱 → 转换 → 试听成功；「更换乐谱」入口可重新打开文件选择器。
+- 原曲参考轨与 8-bit 均能播放，进度/波形随源切换。
+
+**版本**
+- `versionCode=10401`、`versionName=1.4.1`；产物 `dist/PixelTune-1.4.1-{debug,release}.apk`。
+
 ### 2026-12-13 — v1.4.0：AI-only 识谱、本地模型、Gitee 乐谱库、demo 修复
 
 **移除**

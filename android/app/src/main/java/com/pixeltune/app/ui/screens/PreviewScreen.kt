@@ -416,8 +416,19 @@ private fun Segment(
     }
 }
 
-/** 乐谱转换记录：DB 里用 keyLabel 前缀标记。 */
-private fun isScoreRecord(e: ConversionEntity): Boolean = e.keyLabel.startsWith("乐谱")
+/**
+ * 乐谱转换记录。
+ *
+ * 注意：转换完成后 keyLabel 会被写成调性（如 "A minor"），所以不能只看前缀；
+ * 同时按源文件名后缀判断，兼容旧记录。
+ */
+private fun isScoreRecord(e: ConversionEntity): Boolean {
+    if (e.keyLabel.startsWith("乐谱")) return true
+    val name = e.sourceName.lowercase()
+    return name.endsWith(".mid") || name.endsWith(".midi") ||
+        name.endsWith(".musicxml") || name.endsWith(".mxl") ||
+        name.endsWith(".xml") || name.endsWith(".jianpu") || name.endsWith(".txt")
+}
 
 /**
  * 试听页的“原曲”音源：

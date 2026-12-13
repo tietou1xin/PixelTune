@@ -64,7 +64,7 @@
 - [x] release APK
 - [x] 隐私政策草案 `docs/PRIVACY.md`
 - [x] 开源许可清单 `docs/LICENSES.md`
-- [x] 版本号统一 1.4.0（versionCode 10400）
+- [x] 版本号统一 1.4.1（versionCode 10401）
 - [ ] 生产签名 keystore（需要用户提供）
 - [ ] 应用商店素材
 - [ ] 多版本兼容性测试
@@ -124,6 +124,8 @@
 - [x] 内部 HTTP 单测验证目录下载、JSON 解析、URL 拼接、MIDI 下载
 - [x] 44 个单测全绿；1.4.0 APK（debug 20MB / release 13MB）
 - [x] `tools/mirror_scores_to_gitee.py`：把 1,014 份 PD/CC0 MIDI 打包成 Gitee 静态仓库
+- [x] 真机验证：示例转换 / 更换乐谱 / 原曲参考轨 / 8-bit A/B（S23 Ultra）
+- [x] 修复乐谱记录调性覆盖导致 `isScoreRecord` 误判、原曲误加载 `.mid`
 - [ ] 用真实 Gitee 仓库联调（需用户提供仓库地址/令牌）
 - [ ] AI 视觉模型真实接口 + 真机图片识谱回归
 
