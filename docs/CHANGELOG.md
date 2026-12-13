@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+### 2026-12-13 — v1.4.0：AI-only 识谱、本地模型、Gitee 乐谱库、demo 修复
+
+**移除**
+- 删除普通 OCR（ML Kit 文字识别）及 `play-services-mlkit-text-recognition*` 依赖。
+  普通 OCR 读不出八度点/减时线，结果不可用；图片识谱统一走视觉大模型。
+- `JianpuOcrNormalizer` 更名为 `JianpuTextNormalizer`，定位为模型文本/手动文本清洗。
+- debug APK 26MB → 20MB，release 15MB → 13MB。
+
+**新增**
+- 视觉模型支持**本地 / 局域网**：任意 OpenAI 兼容接口（Ollama、LM Studio），
+  可勾选“无需密钥”，请求不再发送空 `Authorization`。
+- 乐谱库改为**可配置 Gitee / Git 静态库**：`catalog.json` + `midi/`，地址与访问令牌在
+  搜索页右上角设置；仅用于 PD/CC0，Mutopia 无结果时兜底。
+- `RemoteScoreLibraryHttpTest`：本地 HTTP 服务器验证目录下载、JSON 解析、URL 拼接、MIDI 下载与 token。
+
+**修复**
+- 乐谱导入页在“载入示例简谱”后没有重新选择入口：新增「更换乐谱」卡片，
+  可随时重选 MIDI / MusicXML / 简谱或重新走搜索导入。
+
+**边界**
+- 仍不接入版权流行曲谱；用户可本地导入自己的谱，或把已获授权的谱放进私有 Gitee 库自用。
+- Gitee 源需用户自备仓库/镜像与令牌；尚未用真实 Gitee 仓库联调。
+
+**测试**
+- `./tools/gradle.sh test`：44 个单测全绿（引擎 29 + App 15）。
+- `assembleDebug` / `assembleRelease` 成功；产物 `dist/PixelTune-1.4.0-{debug,release}.apk`。
+- `versionCode=10400`、`versionName=1.4.0`。
+
 ### 2026-12-13 — v1.3.1：图片简谱清洗、乐谱原声 A/B、搜索回归
 
 **新增**

@@ -8,19 +8,27 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * Public Domain MIDI 乐库（GitHub：tactilegalactic/public-domain-midi）。
+ * 可配置的远程乐谱库（默认面向 Gitee 镜像）。
  *
- * 1,014 份带逐文件许可证据的公有领域 / CC0 MIDI。目录 `catalog.json` 约 2MB，
- * 首次搜索时下载到内存缓存，之后在本地过滤，不再联网。
+ * 约定仓库结构：
+ * ```
+ * catalog.json          # 条目：title/composer/categories/description/file
+ * midi/<file>.mid
+ * ```
  *
- * 下载走 GitHub Contents API（`Accept: application/vnd.github.raw`），
- * 因为 `raw.githubusercontent.com` 在部分网络下会被重置。
+ * 设置里填两个地址即可：
+ * - `catalogUrl`：catalog.json 的 raw 地址；
+ * - `midiBaseUrl`：midi/ 目录的 raw 地址前缀。
+ *
+ * 适用于 Gitee、自建 Gitea 或任意静态 HTTPS 仓库；只应放公有领域 / CC0 曲谱。
+ * 目录首次下载后缓存在内存，之后按关键词本地过滤。
  */
-object PublicDomainMidiClient {
+object RemoteScoreLibraryClient {
 
-    private const val API = "https://api.github.com/repos/tactilegalactic/public-domain-midi/contents/"
-    private const val CATALOG = API + "catalog.json"
     private const val UA = "PixelTune/1.3"
+
+    @Volatile
+    private var catalogKey: String? = null
 
     @Volatile
     private var catalog: List<Entry>? = null
@@ -36,11 +44,12 @@ object PublicDomainMidiClient {
 
     class NetworkException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-    /** 本地过滤目录；首次调用会下载目录（约 2MB）。网络失败抛 [NetworkException]。 */
-    fun search(query: String, limit: Int = 30): List<ScoreHit> {
+    /** 本地过滤目录；首次调用会下载目录。网络失败抛 [NetworkException]。 */
+    fun search(query: String, cfg: ScoreLibraryConfig, limit: Int = 30): List<ScoreHit> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
-        val entries = loadCatalog()
+        if (!cfg.enabled || cfg.catalogUrl.isBlank() || cfg.midiBaseUrl.isBlank()) return emptyList()
+        val entries = loadCatalog(cfg)
         val terms = q.lowercase().split(Regex("[\\s,;/]+")).filter { it.isNotBlank() }
         if (terms.isEmpty()) return emptyList()
         val ranked = entries.mapNotNull { e ->
@@ -62,22 +71,22 @@ object PublicDomainMidiClient {
             ScoreHit(
                 title = e.title,
                 composer = e.composer,
-                midiUrl = API + "midi/" + encodePath(e.file) + "?ref=main",
+                midiUrl = joinUrl(cfg.midiBaseUrl, e.file, cfg.token),
                 instrumentation = e.categories,
-                source = "Public Domain MIDI"
+                source = "Gitee 乐谱库"
             )
         }
     }
 
-    /** 下载任意一条命中（GitHub API 或 Mutopia 直链）。 */
-    fun downloadMidi(hit: ScoreHit): ByteArray {
+    /** 下载远程乐谱库中的一条命中。 */
+    fun downloadMidi(hit: ScoreHit, cfg: ScoreLibraryConfig): ByteArray {
         val conn = URL(hit.midiUrl).openConnection() as HttpURLConnection
         conn.connectTimeout = 20000
         conn.readTimeout = 60000
         conn.instanceFollowRedirects = true
         conn.setRequestProperty("User-Agent", UA)
-        if (hit.source == "Public Domain MIDI" || hit.midiUrl.startsWith(API)) {
-            conn.setRequestProperty("Accept", "application/vnd.github.raw")
+        if (cfg.token.isNotBlank()) {
+            conn.setRequestProperty("Authorization", "token " + cfg.token.trim())
         }
         return try {
             if (conn.responseCode !in 200..299) {
@@ -93,13 +102,14 @@ object PublicDomainMidiClient {
         }
     }
 
-    private fun loadCatalog(): List<Entry> {
-        catalog?.let { return it }
+    private fun loadCatalog(cfg: ScoreLibraryConfig): List<Entry> {
+        val key = cfg.catalogUrl
+        catalog?.takeIf { catalogKey == key }?.let { return it }
         synchronized(this) {
-            catalog?.let { return it }
-            val text = getText(CATALOG)
+            catalog?.takeIf { catalogKey == key }?.let { return it }
+            val text = getText(withToken(cfg.catalogUrl, cfg.token), cfg.token)
             val arr = runCatching { JSONArray(text) }.getOrElse {
-                throw NetworkException("乐库目录格式异常", it)
+                throw NetworkException("乐谱库目录格式异常", it)
             }
             val out = ArrayList<Entry>(arr.length())
             for (i in 0 until arr.length()) {
@@ -122,38 +132,61 @@ object PublicDomainMidiClient {
                     )
                 )
             }
-            if (out.isEmpty()) throw NetworkException("乐库目录为空")
+            if (out.isEmpty()) throw NetworkException("乐谱库目录为空")
             catalog = out
+            catalogKey = key
             return out
         }
     }
 
-    private fun getText(url: String): String {
+    private fun getText(url: String, token: String): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 20000
         conn.readTimeout = 60000
         conn.instanceFollowRedirects = true
         conn.setRequestProperty("User-Agent", UA)
-        conn.setRequestProperty("Accept", "application/vnd.github.raw")
+        if (token.isNotBlank()) {
+            conn.setRequestProperty("Authorization", "token " + token.trim())
+        }
         return try {
             if (conn.responseCode !in 200..299) {
-                throw NetworkException("乐库目录获取失败：HTTP ${conn.responseCode}")
+                throw NetworkException("乐谱库目录获取失败：HTTP ${conn.responseCode}")
             }
             conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } catch (e: NetworkException) {
             throw e
         } catch (e: Exception) {
-            throw NetworkException("无法连接乐谱目录（GitHub）：${e.message ?: "网络异常"}", e)
+            throw NetworkException("无法连接乐谱库：${e.message ?: "网络异常"}", e)
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun joinUrl(base: String, file: String, token: String): String {
+        val cleanBase = base.trim().trimEnd('/')
+        val url = cleanBase + "/" + encodePath(file.trimStart('/'))
+        return withToken(url, token)
+    }
+
+    /** Gitee 私有库常用 access_token 查询参数；公开库不需要。 */
+    private fun withToken(url: String, token: String): String {
+        val t = token.trim()
+        if (t.isBlank() || url.contains("access_token=")) return url
+        return url + (if (url.contains('?')) "&" else "?") + "access_token=" +
+            URLEncoder.encode(t, "UTF-8")
     }
 
     private fun encodePath(file: String): String =
         file.split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
 
     /** 仅用于单元测试：注入固定目录，避免联网。 */
-    internal fun setEntriesForTest(entries: List<Entry>) {
+    internal fun setEntriesForTest(catalogUrl: String, entries: List<Entry>) {
         catalog = entries
+        catalogKey = catalogUrl
+    }
+
+    internal fun clearCacheForTest() {
+        catalog = null
+        catalogKey = null
     }
 }

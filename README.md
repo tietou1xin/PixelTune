@@ -13,10 +13,10 @@ NES 的四个声道（Pulse ×2 / Triangle / Noise）上，用带限波表的芯
 ### 1. 安装 APK
 
 ```
-dist/PixelTune-1.3.1-release.apk
+dist/PixelTune-1.4.0-release.apk
 ```
 
-`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10301`。当前 release 包使用 debug 签名，
+`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10400`。当前 release 包使用 debug 签名，
 仅供安装测试；上架前需要替换为生产 keystore（见 `docs/DEVELOPMENT_PLAN.md`）。
 
 ### 2. 使用流程
@@ -24,11 +24,23 @@ dist/PixelTune-1.3.1-release.apk
 **主路径（乐谱）**
 
 1. 首页选择「从乐谱创建 8-bit」：导入 MIDI / MusicXML / 简谱文本，或使用内置示例。
-2. 也可以通过「乐谱搜索」检索 Mutopia 公有领域曲库，或「图片简谱」拍照/选图 OCR 后校对。
-   当前搜索配置 **2 个来源**：
+2. 也可以通过「乐谱搜索」检索 Mutopia 公有领域曲库，或「AI 识谱」选图交给视觉大模型识别后校对。
+   当前搜索来源：
    - **Mutopia Project**（默认，当前网络稳定可达；古典/民谣）；
-   - **Public Domain MIDI**（GitHub 上 1,014 份 CC0/公有领域 MIDI，仅在 Mutopia 无结果时尝试）。
-     注意：当前手机网络无法解析 GitHub 域名，此来源可能不可用，界面会提示。
+   - **Gitee 乐谱库**（可选，搜索页右上角设置 catalog.json / midi/ 地址与令牌；配置后优先使用）。
+     只应镜像公有领域 / CC0 曲谱；不接入版权流行曲。
+
+   自建 Gitee 镜像（在能访问 GitHub 的电脑上运行一次）：
+
+   ```bash
+   python3 tools/mirror_scores_to_gitee.py --out ~/pixeltune-scores
+   cd ~/pixeltune-scores
+   git init -b main && git add . && git commit -m "public domain scores"
+   git remote add origin https://gitee.com/<你>/pixeltune-scores.git
+   git push -u origin main
+   ```
+
+   然后在 App 里填 `.../raw/main/catalog.json` 与 `.../raw/main/midi/`。
 3. 在导入页确认格式、BPM、音符数与预计时长。
 4. 选择音源风格（NES / Game Boy / Arcade / Retro Synth）与质量档位。
 5. 开始转换（通知栏显示真实阶段进度，可取消）。
@@ -43,8 +55,8 @@ dist/PixelTune-1.3.1-release.apk
 
 **可选：大模型识谱（v1.3）**
 
-图片简谱页可在设置中填入 OpenAI 兼容接口地址、模型与 API Key（默认指向本机 Magpie 网关，
-可在设置里修改）。开启后每次上传图片/文本都会二次确认。结果一律进入校对编辑器，不直接转换。
+图片识谱现在只走视觉大模型，普通 OCR 已移除。可在设置中填 OpenAI 兼容接口（默认本机 Magpie 网关），
+也可填局域网里的 Ollama / LM Studio（勾选“无需密钥”）。每次上传都会二次确认；结果一律进入校对编辑器。
 
 ---
 
@@ -60,7 +72,7 @@ dist/PixelTune-1.3.1-release.apk
 ```bash
 cd android
 
-# 单元测试（引擎 29 个 + App 13 个，共 42 个）
+# 单元测试（引擎 29 个 + App 15 个，共 44 个）
 ../tools/gradle.sh test
 
 # 构建
@@ -110,7 +122,7 @@ prototype/                Python 参考实现、测试数据、评测脚本
 android/audioengine/      Kotlin 引擎（无 Android 依赖）
 android/app/              Android 应用
 dist/                     构建产物、示例输出、设备截图
-tools/                    开发辅助脚本（沙箱代理、Gradle 包装）
+tools/                    开发辅助脚本（沙箱代理、Gradle 包装、Gitee 乐谱镜像）
 ```
 
 ---
@@ -130,10 +142,10 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装）
 
 ## 设备验证
 
-- **Galaxy S23 Ultra（Android 16 / arm64）**：v1.2 乐谱搜索、图片 OCR、乐谱转换、SAF 导出已走通。
+- **Galaxy S23 Ultra（Android 16 / arm64）**：v1.2 乐谱搜索、乐谱转换、SAF 导出已走通；v1.4 AI-only 识谱待回归。
 - **Redmi Note 8（Android 17）**：音频链路 23.4s 音频流水线 6.6s，34s FLAC 流水线 8.9s；4:05 歌曲解码 26s + 流水线 54s。
 - **Android 16 arm64 模拟器**：`python3 tools/device_smoke.py` 自动完成安装 → 推入 MP3 → 转换 → 拉回 WAV。
-- v1.3 AI 识谱仅完成代码与单测；真实接口端到端与真机 UI 走查待解锁后补测。
+- v1.4 图片识谱已改为纯视觉模型；真实接口与真机 UI 走查待解锁后补测。
 - 截图见 `dist/screenshot_home.png`、`dist/screenshot_preview.png`、`dist/screenshot_export.png`。
 
 ## 已知限制
@@ -143,10 +155,9 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装）
 3. **调性检测**：相对大调/小调天然歧义，UI 标注“推测”；“调性吸附”默认关闭。
 4. **不做音源分离**：没有 Demucs 类模型，密集复调段落只能保留最显著的一条旋律线。
 5. **MP3 导出未开放**：v1 只导出 WAV（避免引入 LAME 的许可与包体成本）。
-6. **图片简谱 OCR 只能给初稿**：普通 OCR 读不出八度点与减时线，清洗后音高大致正确、节奏偏平均；
-   要更准请用可选的 AI 识谱，并始终人工校对。
-7. **大模型识谱是可选联网功能**：默认关闭，需用户配置密钥；模型可能读错八度/时值，必须人工校对。
-8. **乐谱搜索依赖海外站点**：Mutopia 服务器在加拿大，冷启动可能较慢；已加长超时并自动重试一次。
+6. **图片识谱必须有视觉模型**：不内置端侧大模型；可接云端接口或局域网本地模型，模型仍可能读错八度/时值，必须校对。
+7. **不提供版权流行曲谱**：只接公有领域 / CC0；用户自己的谱可本地导入，或放进私有 Gitee 库自行使用。
+8. **Mutopia 在海外**：冷启动可能较慢；已加长超时并自动重试。Gitee 源需用户自己镜像并配置。
 9. **长音频**：4 分钟歌曲已在真机跑通；>10 分钟未实测。
 10. **密集人声流行曲的旋律保真度**：与独立人声参考对比 83%；仍未解决人声与和声叠层混合。
 
@@ -156,8 +167,8 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装）
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `dist/PixelTune-1.3.1-release.apk` | 15MB | 见 `dist/SHA256SUMS.txt` |
-| `dist/PixelTune-1.3.1-debug.apk` | 26MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.4.0-release.apk` | 13MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.4.0-debug.apk` | 20MB | 见 `dist/SHA256SUMS.txt` |
 
 `apksigner verify` 通过；release 包当前使用 debug keystore 签名，仅供安装测试。
 

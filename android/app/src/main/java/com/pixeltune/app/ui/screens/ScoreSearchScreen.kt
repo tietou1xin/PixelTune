@@ -21,8 +21,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -49,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pixeltune.app.MainViewModel
+import com.pixeltune.app.data.ScoreLibraryConfig
 import com.pixeltune.app.ui.components.SurfaceCard
 import com.pixeltune.app.ui.theme.Cyan
 import com.pixeltune.app.ui.theme.Ink
@@ -66,6 +70,7 @@ fun ScoreSearchScreen(
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     var actionError by remember { mutableStateOf<String?>(null) }
+    var showLibrarySettings by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Ink,
@@ -74,6 +79,11 @@ fun ScoreSearchScreen(
                 title = { Text("乐谱搜索") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
+                },
+                actions = {
+                    IconButton(onClick = { showLibrarySettings = true }) {
+                        Icon(Icons.Filled.Settings, "乐谱库设置")
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink)
             )
@@ -131,7 +141,8 @@ fun ScoreSearchScreen(
                         Text(vm.searchError ?: "", color = Violet, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "来源：Mutopia Project + Public Domain MIDI（CC0 / 公有领域）",
+                            if (vm.libraryConfig.enabled) "来源：Mutopia + 自建 Gitee 乐谱库（仅 PD/CC0）"
+                            else "来源：Mutopia Project；可点右上角设置接入 Gitee 乐谱库",
                             color = TextSecondary, style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -231,5 +242,74 @@ fun ScoreSearchScreen(
                 item { Spacer(Modifier.height(12.dp)) }
             }
         }
+    }
+
+    if (showLibrarySettings) {
+        var enabled by remember { mutableStateOf(vm.libraryConfig.enabled) }
+        var catalog by remember { mutableStateOf(vm.libraryConfig.catalogUrl) }
+        var midiBase by remember { mutableStateOf(vm.libraryConfig.midiBaseUrl) }
+        var token by remember { mutableStateOf(vm.libraryConfig.token) }
+        var err by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { showLibrarySettings = false },
+            title = { Text("Gitee 乐谱库（可选）") },
+            text = {
+                Column {
+                    Text(
+                        "把公有领域 / CC0 乐谱镜像到 Gitee，仓库含 catalog.json 与 midi/ 目录。" +
+                            "作为 Mutopia 无结果时的兜底来源；不用于版权流行曲。",
+                        style = MaterialTheme.typography.bodySmall, color = TextSecondary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "catalog：https://gitee.com/<owner>/<repo>/raw/main/catalog.json\n" +
+                            "MIDI：https://gitee.com/<owner>/<repo>/raw/main/midi/",
+                        style = MaterialTheme.typography.bodySmall, color = TextSecondary
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = enabled, onCheckedChange = { enabled = it })
+                        Text("启用这个来源", style = MaterialTheme.typography.bodySmall)
+                    }
+                    OutlinedTextField(
+                        value = catalog, onValueChange = { catalog = it },
+                        label = { Text("catalog.json 地址") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = midiBase, onValueChange = { midiBase = it },
+                        label = { Text("midi/ 基址（以 / 结尾）") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = token, onValueChange = { token = it },
+                        label = { Text("访问令牌（公开库可留空）") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = MaterialTheme.typography.bodySmall
+                    )
+                    err?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(it, color = Violet, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (enabled && (catalog.isBlank() || midiBase.isBlank())) {
+                        err = "启用时需填写 catalog.json 与 midi/ 两个地址"
+                    } else {
+                        vm.saveLibraryConfig(ScoreLibraryConfig(enabled, catalog, midiBase, token))
+                        showLibrarySettings = false
+                    }
+                }) { Text("保存", color = Cyan) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLibrarySettings = false }) { Text("取消") }
+            }
+        )
     }
 }

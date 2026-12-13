@@ -64,7 +64,7 @@
 - [x] release APK
 - [x] 隐私政策草案 `docs/PRIVACY.md`
 - [x] 开源许可清单 `docs/LICENSES.md`
-- [x] 版本号统一 1.3.0（versionCode 10300）
+- [x] 版本号统一 1.4.0（versionCode 10400）
 - [ ] 生产签名 keystore（需要用户提供）
 - [ ] 应用商店素材
 - [ ] 多版本兼容性测试
@@ -112,12 +112,24 @@
 - [x] `ReferenceSynth` 生成乐谱钢琴参考音轨
 - [x] 试听页「原曲」对乐谱记录播放参考轨（旧记录自动退回 8-bit）
 - [x] 单测 39 全绿；1.3.1 APK 构建
-- [ ] 用真实简谱截图做真机 OCR 回归（三星解锁后）
+- [ ] 用真实简谱截图做真机 AI 识谱回归（三星解锁后）
 - [x] 乐谱搜索第二来源：Public Domain MIDI（GitHub，1,014 份 CC0/PD MIDI）
 - [ ] 更多来源评估（OpenScore MusicXML；Commons 当前网络不可达）
 
+## v1.4 — AI-only 识谱、Gitee 乐谱库、demo 修复 ✅（真机待验）
+- [x] 移除普通 OCR / ML Kit 依赖，图片识谱只走视觉模型
+- [x] 支持本地 / 局域网模型（Ollama、LM Studio，可勾选无需密钥）
+- [x] 修复：载入示例简谱后无法返回重新选择乐谱
+- [x] 乐谱库改为可配置 Gitee / Git 静态库（catalog.json + midi/ + 可选令牌）
+- [x] 内部 HTTP 单测验证目录下载、JSON 解析、URL 拼接、MIDI 下载
+- [x] 44 个单测全绿；1.4.0 APK（debug 20MB / release 13MB）
+- [x] `tools/mirror_scores_to_gitee.py`：把 1,014 份 PD/CC0 MIDI 打包成 Gitee 静态仓库
+- [ ] 用真实 Gitee 仓库联调（需用户提供仓库地址/令牌）
+- [ ] AI 视觉模型真实接口 + 真机图片识谱回归
+
 ## 已知风险
 - [x] ~~无设备验证~~ → 音频链路与乐谱链路均已真机跑通；v1.3 AI 识谱待真实接口验证。
+- ⚠️ 图片识谱依赖视觉模型；不内置端侧模型，需配置云端或局域网接口。
 - ⚠️ 音频自动转录能力有限（密集流行混音旋律 ~65–72%）：v1.1 已改为“乐谱为主、音频为辅”，UI 明示边界。
 - ⚠️ 调性检测在相对大小调上存在歧义，UI 标注“推测”。
 - ⚠️ rock/金属类同音区和弦会影响旋律提取（70%）。

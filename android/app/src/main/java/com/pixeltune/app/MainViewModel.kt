@@ -82,6 +82,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             settings.aiConfig.collect { c -> aiConfig = c }
         }
         viewModelScope.launch {
+            settings.scoreLibrary.collect { c -> libraryConfig = c }
+        }
+        viewModelScope.launch {
             settings.defaults.collect { d ->
                 if (!defaultsLoaded) {
                     params = params.copy(
@@ -244,6 +247,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.saveAi(c) }
     }
 
+    var libraryConfig by mutableStateOf(com.pixeltune.app.data.ScoreLibraryConfig())
+        private set
+
+    fun saveLibraryConfig(c: com.pixeltune.app.data.ScoreLibraryConfig) {
+        libraryConfig = c
+        viewModelScope.launch { settings.saveScoreLibrary(c) }
+    }
+
     /** 用视觉大模型识别图片简谱；结果交回调写入校对编辑器。 */
     fun recognizeWithAi(uri: Uri, onResult: (String?, String?) -> Unit) {
         if (aiBusy) return
@@ -265,7 +276,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 让大模型只做格式整理（不改音高、不增删音符），用于 OCR 后的简谱文本。 */
+    /** 让大模型只做格式整理（不改音高、不增删音符），用于识谱/粘贴后的简谱文本。 */
     fun refineWithAi(text: String, onResult: (String?, String?) -> Unit) {
         if (aiBusy) return
         if (text.isBlank()) {
@@ -313,7 +324,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchError = null
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
-                runCatching { com.pixeltune.app.data.ScoreSearchClient.searchSmart(query) }
+                runCatching { com.pixeltune.app.data.ScoreSearchClient.searchSmart(query, libraryConfig) }
             }
             searching = false
             r.onSuccess { out ->
@@ -342,7 +353,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         if (c.isLetterOrDigit() || c.code in 0x4E00..0x9FA5) c else '_'
                     }.joinToString("").take(40).ifBlank { "score" }
                     val dest = File(dir, "$safe.mid")
-                    dest.writeBytes(com.pixeltune.app.data.ScoreSearchClient.downloadMidi(hit))
+                    dest.writeBytes(com.pixeltune.app.data.ScoreSearchClient.downloadMidi(hit, libraryConfig))
                     androidx.core.content.FileProvider.getUriForFile(
                         app, "${app.packageName}.fileprovider", dest
                     )

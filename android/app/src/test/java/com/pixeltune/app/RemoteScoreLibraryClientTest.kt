@@ -1,14 +1,24 @@
 package com.pixeltune.app
 
-import com.pixeltune.app.data.PublicDomainMidiClient
+import com.pixeltune.app.data.RemoteScoreLibraryClient
+import com.pixeltune.app.data.ScoreLibraryConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class PublicDomainMidiClientTest {
+class RemoteScoreLibraryClientTest {
+
+    private val CATALOG = "https://gitee.com/demo/scores/raw/main/catalog.json"
+
+    private val CONFIG = ScoreLibraryConfig(
+        enabled = true,
+        catalogUrl = CATALOG,
+        midiBaseUrl = "https://gitee.com/demo/scores/raw/main/midi/",
+        token = ""
+    )
 
     private fun entries() = listOf(
-        PublicDomainMidiClient.Entry(
+        RemoteScoreLibraryClient.Entry(
             title = "Frère Jacques",
             composer = "Traditional French",
             categories = "nursery rhyme",
@@ -16,7 +26,7 @@ class PublicDomainMidiClientTest {
             file = "frere-jacques.mid",
             license = "CC0-1.0"
         ),
-        PublicDomainMidiClient.Entry(
+        RemoteScoreLibraryClient.Entry(
             title = "Nocturne Op. 9 No. 2",
             composer = "Frédéric Chopin",
             categories = "classical piano",
@@ -28,21 +38,21 @@ class PublicDomainMidiClientTest {
 
     @Test
     fun searchesCatalogByTitleAndComposer() {
-        PublicDomainMidiClient.setEntriesForTest(entries())
-        val byTitle = PublicDomainMidiClient.search("jacques")
+        RemoteScoreLibraryClient.setEntriesForTest(CATALOG, entries())
+        val byTitle = RemoteScoreLibraryClient.search("jacques", CONFIG)
         assertEquals(1, byTitle.size)
-        assertEquals("Public Domain MIDI", byTitle[0].source)
+        assertEquals("Gitee 乐谱库", byTitle[0].source)
         assertTrue(byTitle[0].midiUrl.contains("midi/frere-jacques.mid"))
-        assertTrue(byTitle[0].midiUrl.contains("ref=main"))
+        assertTrue(byTitle[0].midiUrl.contains("/raw/main/midi/"))
 
-        val byComposer = PublicDomainMidiClient.search("chopin")
+        val byComposer = RemoteScoreLibraryClient.search("chopin", CONFIG)
         assertEquals(1, byComposer.size)
         assertEquals("Nocturne Op. 9 No. 2", byComposer[0].title)
     }
 
     @Test
     fun emptyQueryReturnsNothing() {
-        PublicDomainMidiClient.setEntriesForTest(entries())
-        assertTrue(PublicDomainMidiClient.search("  ").isEmpty())
+        RemoteScoreLibraryClient.setEntriesForTest(CATALOG, entries())
+        assertTrue(RemoteScoreLibraryClient.search("  ", CONFIG).isEmpty())
     }
 }

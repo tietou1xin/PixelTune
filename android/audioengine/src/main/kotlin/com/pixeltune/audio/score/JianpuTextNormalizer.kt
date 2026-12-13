@@ -1,9 +1,9 @@
 package com.pixeltune.audio.score
 
 /**
- * 图片简谱 OCR 结果清洗器。
+ * 简谱文本清洗器（模型识谱输出 / 手动粘贴）。
  *
- * 手机上从照片/截图识别简谱时，OCR 会混入标题、演唱者、歌词、排版符号等噪声；
+ * 视觉模型返回的简谱常混入标题、演唱者、歌词、排版符号等噪声；
  * 这里把结果整理成 [JianpuParser] 能直接解析的文本：
  *
  * - 提取 `key=` / `time=` / `bpm=` 头（支持 `1=#G`、`♩=88`）；
@@ -11,10 +11,9 @@ package com.pixeltune.audio.score
  * - 只保留音符行，拆分粘连数字（`111` → `1 1 1`），保留 `|`、八度 `'`/`,`、时值 `_`/`-`/`.`；
  * - 容错 OCR 把小节线识别成 `l` / `I`，把重复记号识别成 `:`。
  *
- * 注意：普通 OCR 无法可靠读取八度点和减时线，清洗只能得到“音高大致正确、节奏偏平均”的初稿，
- * 必须由用户在应用内校对；需要更准时请用视觉大模型识谱。
+ * 注意：模型仍可能读错八度点、减时线和附点；清洗只是格式整理，结果必须由用户校对。
  */
-object JianpuOcrNormalizer {
+object JianpuTextNormalizer {
 
     private val CJK = Regex("[\\u3400-\\u4dbf\\u4e00-\\u9fff]")
     private val KEY1 = Regex("(?:1\\s*[=＝]\\s*|key\\s*[=:：]?\\s*)([#b♯♭]?[A-Ga-g][#b♯♭]?m?)", RegexOption.IGNORE_CASE)

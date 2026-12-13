@@ -1,6 +1,6 @@
 # 第三方依赖与许可
 
-最后更新：2026-12-12
+最后更新：2026-12-13
 
 PixelTune v1 的运行时依赖为 Apache-2.0、Google Play Services 条款或 Android 平台 API；可商用，
 但分发时需在应用内保留许可声明。
@@ -19,10 +19,8 @@ PixelTune v1 的运行时依赖为 Apache-2.0、Google Play Services 条款或 A
 | DataStore Preferences | 1.1.1 | Apache-2.0 |
 | Media3 (ExoPlayer) | 1.5.1 | Apache-2.0 |
 | kotlinx-coroutines-android | 1.9.0 | Apache-2.0 |
-| ML Kit Text Recognition (Play Services, Latin) | 19.0.1 | Google Play Services 条款（免费，非 Apache） |
-| ML Kit Text Recognition (Play Services, Chinese) | 16.0.1 | Google Play Services 条款（免费，非 Apache） |
 
-> ML Kit 仅用于本机图片 OCR；不联网、不上传图片。中文识别器用于更稳地切分“歌词 + 简谱”混排；模型由 Play Services 提供。
+> v1.4 起移除 ML Kit / 普通 OCR，图片识谱只走用户配置的视觉模型（云端或局域网）。
 
 ## 平台能力（非打包依赖）
 
@@ -36,9 +34,10 @@ PixelTune v1 的运行时依赖为 Apache-2.0、Google Play Services 条款或 A
 | 服务 | 用途 | 数据传输 |
 | --- | --- | --- |
 | Mutopia Project (`mutopiaproject.org`) | 搜索/下载公有领域 MIDI | 仅搜索关键词 |
-| OpenAI 兼容接口（用户配置） | 图片简谱识别 / 文本整理 | 用户确认后上传图片或简谱文本 |
+| OpenAI 兼容接口（用户配置） | 图片识谱 / 文本整理 | 用户确认后上传图片或简谱文本 |
+| Gitee / 自建 Git 乐谱库（用户配置） | 搜索、下载 PD/CC0 MIDI | 仅搜索关键词与下载文件 |
 
-Mutopia 上的乐谱为公有领域或自由许可（Commons/CC），下载后的 MIDI 仅在本地解析，不随 APK 分发。
+Mutopia 与自建 Gitee 库中的乐谱应为公有领域 / CC0，下载后的 MIDI 仅在本地解析，不随 APK 分发。
 
 ## 未采用的方案（评估记录）
 
@@ -49,6 +48,13 @@ Mutopia 上的乐谱为公有领域或自由许可（Commons/CC），下载后�
 | Demucs | MIT（权重），训练数据许可存在争议 | 模型 80–170MB、中端机推理过慢 |
 | librosa | ISC | 仅用于 Python 原型，不进入 APK |
 | LAME（MP3 编码） | LGPL | v1 只导出 WAV |
+| ML Kit Text Recognition | Google Play Services | v1.4 起移除 |
+
+## 仅测试依赖
+
+| 依赖 | 用途 | 许可证 |
+| --- | --- | --- |
+| `org.json:json` | JVM 单测里的 JSON 解析（不进入 APK） | JSON License（测试用） |
 
 ## 测试素材
 

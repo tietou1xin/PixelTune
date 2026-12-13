@@ -188,7 +188,7 @@ cd android && ../tools/gradle.sh :audioengine:score \
 cd android && ../tools/gradle.sh :audioengine:test
 ```
 
-## 9. v1.2 / v1.3 验证（2026-12-12）
+## 9. v1.2–v1.4 验证（2026-12-13）
 
 ### 9.1 单元测试（App 模块）
 
@@ -196,11 +196,12 @@ cd android && ../tools/gradle.sh :audioengine:test
 | --- | --- | --- |
 | `AiScoreClientTest` | 响应清洗（去围栏/解释、保留 key/bpm 头）、MIME 嗅探 | 3/3 通过 |
 | `MutopiaClientTest` | 固定 HTML 解析出 ≥5 条、相对 `.mid` 链接补全、中文别名扩展 | 3/3 通过 |
-| `JianpuOcrNormalizerTest` | 头条提取、去歌词、粘连数字拆分、清洗后可解析、OCR 把 ♩ 读成 1 | 5/5 通过 |
+| `JianpuTextNormalizerTest` | 头条提取、去歌词、粘连数字拆分、清洗后可解析、♩ 被读成 1 | 5/5 通过 |
 | `ReferenceSynthTest` | 参考轨非静音、峰值、时长 | 1/1 通过 |
-| `PublicDomainMidiClientTest` | 目录注入、按标题/作曲家搜索、下载 URL | 2/2 通过 |
+| `RemoteScoreLibraryClientTest` | 目录注入、按标题/作曲家搜索、URL 拼接 | 2/2 通过 |
+| `RemoteScoreLibraryHttpTest` | 本地 HTTP 模拟 Gitee：目录下载、JSON 解析、MIDI 下载、token | 2/2 通过 |
 
-引擎 29 个、App 13 个，共 **42 个单测全绿**（`./tools/gradle.sh test`）。
+引擎 29 个、App 15 个，共 **44 个单测全绿**（`./tools/gradle.sh test`）。
 
 ### 9.2 真机：Galaxy S23 Ultra（Android 16 / arm64）
 
@@ -208,7 +209,7 @@ cd android && ../tools/gradle.sh :audioengine:test
 | --- | --- |
 | 乐谱搜索 “Beethoven” | 10 条结果 |
 | 下载 Sonata No.1（1675 音符）→ 转换 | 3:11 成品，成功 |
-| 图片简谱：测试图 → OCR → 校对 → 转换 | 130 BPM / 22 音，成功 |
+| 图片简谱（v1.2 历史）：测试图 → OCR → 校对 → 转换 | 130 BPM / 22 音；v1.4 已移除普通 OCR |
 | 设置弹窗 / 未配置引导 / 卡片文案 | 验证通过（v1.3） |
 
 ### 9.3 Mutopia 网络实测（S23 Ultra，`curl` 直连）
@@ -224,15 +225,16 @@ cd android && ../tools/gradle.sh :audioengine:test
 v1.3.0 改为 20s 连接 + 45s 读取，并失败自动重试一次；下载失败会在页面显示原因。
 该修复已通过固定 HTML 单测，真机搜索回归待设备解锁后补记。
 
-### 9.4 v1.3.1 交付检查
+### 9.4 v1.4.0 交付检查
 
-- `versionCode=10301`、`versionName=1.3.1`（`aapt2 dump badging` 已确认）。
+- `versionCode=10400`、`versionName=1.4.0`（`aapt2 dump badging` 已确认）。
 - `apksigner verify` 通过（debug keystore）。
-- 移除未引用的 `crepe_tiny.onnx`（-1.9MB）；debug APK 25MB → 21MB。
+- 移除 ML Kit / 普通 OCR 依赖；debug APK 26MB → 20MB，release 15MB → 13MB。
 
-### 9.5 图片简谱清洗与乐谱原声（v1.3.1）
+### 9.5 模型识谱文本清洗（v1.4）
 
-用《夜曲》简谱截图的 OCR 混排文本（标题/作者/两行歌词/谱面）做固定用例：
+v1.4 起普通 OCR 已移除；`JianpuTextNormalizer` 改为清洗“视觉模型返回的简谱文本 / 手动粘贴”。
+用《夜曲》混排文本（标题/作者/歌词/谱面）做固定用例：
 
 | 检查 | 结果 |
 | --- | --- |
@@ -241,17 +243,19 @@ v1.3.0 改为 20s 连接 + 45s 读取，并失败自动重试一次；下载失�
 | 丢弃“周杰伦/方文山/歌词”行 | 通过 |
 | `1111` 拆分、保留 `'`/`,`/`_`/`-`/`.` | 通过 |
 | 清洗结果可被 `JianpuParser` 解析（>20 音，首音 77） | 通过 |
-| 不闭合 `(`（OCR 丢右括号）按顺序解析 | 通过 |
+| 不闭合 `(`（模型丢右括号）按顺序解析 | 通过 |
 | 参考轨非静音、时长与谱面一致 | 通过 |
 
-另用 Tesseract 对一张真实《夜曲》钢琴简谱图（2381×3368）做 OCR，再把原始输出交给清洗器：
+v1.3.1 曾用 Tesseract 对真实简谱图验证“普通 OCR + 清洗”链路（206 音、BPM 88）；
+由于读不出八度点/减时线，该路径已在 v1.4 移除，不再作为产品能力。
 
-```
-key=Ab
-bpm=88
-0 0 0 0 6 7 | 1 1 1 1 1 7 3 3 3 | ...
-```
+### 9.6 Gitee 乐谱库（v1.4，本地 HTTP 模拟）
 
-`JianpuParser` 解析出 **206 个音符**，BPM=88，说明“去歌词/提头/拆数字”链路可用。
-但 OCR 仍会读错个别数字（如 3→8），且读不出八度点与减时线，所以结果必须人工校对。
-真机 ML Kit 中文识别器回归（三星解锁后）将补充实际识别文本。
+| 检查 | 结果 |
+| --- | --- |
+| `catalog.json` 下载 + JSON 解析 + 关键词过滤 | 通过 |
+| `midi/` URL 拼接（Gitee `/raw/<branch>/midi/` 形式） | 通过 |
+| MIDI 二进制下载与完整性 | 通过 |
+| 私有库 `access_token` 注入 | 通过（`token` 编码为查询参数） |
+
+尚未用真实 Gitee 仓库联调：需要用户提供仓库地址与令牌；代码路径已由本地 HTTP 服务器覆盖。

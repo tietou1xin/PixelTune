@@ -72,7 +72,9 @@ object AiScoreClient {
         conn.readTimeout = 90000
         conn.doOutput = true
         conn.setRequestProperty("Content-Type", "application/json")
-        conn.setRequestProperty("Authorization", "Bearer ${cfg.apiKey}")
+        if (cfg.apiKey.isNotBlank()) {
+            conn.setRequestProperty("Authorization", "Bearer ${cfg.apiKey}")
+        }
 
         try {
             conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
@@ -90,6 +92,9 @@ object AiScoreClient {
                     .getJSONArray("choices").getJSONObject(0)
                     .getJSONObject("message").getString("content")
             }.getOrElse { throw AiException("返回格式异常") }
+            if (content.isBlank()) {
+                throw AiException("模型没有返回内容：请确认该模型支持图片输入")
+            }
             return clean(content)
         } catch (e: AiException) {
             throw e
@@ -156,7 +161,9 @@ object AiScoreClient {
         conn.readTimeout = 90000
         conn.doOutput = true
         conn.setRequestProperty("Content-Type", "application/json")
-        conn.setRequestProperty("Authorization", "Bearer " + cfg.apiKey)
+        if (cfg.apiKey.isNotBlank()) {
+            conn.setRequestProperty("Authorization", "Bearer " + cfg.apiKey)
+        }
         try {
             conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode

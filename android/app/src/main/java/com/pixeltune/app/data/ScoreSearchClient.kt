@@ -3,11 +3,11 @@ package com.pixeltune.app.data
 /**
  * 乐谱搜索聚合器。
  *
- * 当前来源：
- * 1. Mutopia Project（公有领域古典/民谣，网页检索）；
- * 2. Public Domain MIDI（GitHub 上 1,014 份 CC0/公有领域 MIDI，本地目录检索）。
+ * 来源：
+ * 1. Mutopia Project（公有领域古典/民谣，网页检索，默认）；
+ * 2. 自建 Gitee / Git 乐谱库（可配置 catalog.json + midi/，仅 PD/CC0，兜底）。
  *
- * 两个来源互不依赖：任一失败仍返回另一个的结果，并把失败原因作为 warning 返回。
+ * 两个来源互不依赖：任一失败仍返回另一个的结果，失败原因作为 warning 返回。
  */
 object ScoreSearchClient {
 
@@ -18,58 +18,56 @@ object ScoreSearchClient {
         val warnings: List<String> = emptyList()
     )
 
-    fun searchSmart(query: String): Result {
+    fun searchSmart(query: String, library: ScoreLibraryConfig): Result {
         val q = query.trim()
         if (q.isEmpty()) return Result(emptyList(), null, false)
         val candidates = MutopiaClient.expandQuery(q).ifEmpty { listOf(q) }
         val warnings = ArrayList<String>()
-        val merged = LinkedHashMap<String, ScoreHit>()
 
-        // 1) Mutopia 优先：当前网络下唯一稳定可达的来源
-        var usedQuery: String? = null
-        var translated = false
-        try {
-            val out = MutopiaClient.searchSmart(q)
-            usedQuery = out.usedQuery
-            translated = out.translated
-            out.hits.forEach { hit -> merged.putIfAbsent(key(hit), hit) }
-        } catch (e: Exception) {
-            warnings.add("Mutopia：${e.message ?: "不可用"}")
-        }
-
-        // 2) 没有结果时尝试 Public Domain MIDI（目录首次下载约 2MB，需能访问 GitHub）
-        var pdmQuery: String? = null
-        if (merged.isEmpty()) {
+        // 1) 用户配置了 Gitee / Git 乐谱库时优先用它（本地目录过滤，快）
+        if (library.enabled) {
             for (c in candidates) {
                 try {
-                    val hits = PublicDomainMidiClient.search(c)
+                    val hits = RemoteScoreLibraryClient.search(c, library)
                     if (hits.isNotEmpty()) {
-                        hits.forEach { hit -> merged.putIfAbsent(key(hit), hit) }
-                        pdmQuery = c
-                        break
+                        return Result(
+                            hits = hits.take(40),
+                            usedQuery = c.takeIf { it != q },
+                            translated = false,
+                            warnings = warnings
+                        )
                     }
                 } catch (e: Exception) {
-                    warnings.add("Public Domain MIDI：${e.message ?: "不可用"}")
+                    warnings.add("乐谱库：${e.message ?: "不可用"}")
                     break
                 }
             }
         }
 
-        val hits = merged.values.take(40)
-        if (hits.isEmpty() && warnings.isEmpty()) {
-            warnings.add("没有找到相关乐谱，换个关键词试试")
+        // 2) Mutopia：默认来源；Gitee 没配/没结果时使用
+        try {
+            val out = MutopiaClient.searchSmart(q)
+            val merged = LinkedHashMap<String, ScoreHit>()
+            out.hits.forEach { hit -> merged.putIfAbsent(key(hit), hit) }
+            if (merged.isNotEmpty()) {
+                return Result(
+                    hits = merged.values.take(40),
+                    usedQuery = out.usedQuery,
+                    translated = out.translated,
+                    warnings = warnings
+                )
+            }
+        } catch (e: Exception) {
+            warnings.add("Mutopia：${e.message ?: "不可用"}")
         }
-        return Result(
-            hits = hits,
-            usedQuery = usedQuery ?: pdmQuery?.takeIf { it != q },
-            translated = translated,
-            warnings = warnings
-        )
+
+        if (warnings.isEmpty()) warnings.add("没有找到相关乐谱，换个关键词试试")
+        return Result(emptyList(), null, false, warnings)
     }
 
-    fun downloadMidi(hit: ScoreHit): ByteArray =
-        if (hit.source == "Public Domain MIDI") PublicDomainMidiClient.downloadMidi(hit)
-        else MutopiaClient.downloadMidi(hit.midiUrl)
+    fun downloadMidi(hit: ScoreHit, library: ScoreLibraryConfig): ByteArray =
+        if (hit.source == "Mutopia") MutopiaClient.downloadMidi(hit.midiUrl)
+        else RemoteScoreLibraryClient.downloadMidi(hit, library)
 
     private fun key(hit: ScoreHit): String =
         (hit.title + "|" + hit.composer).lowercase().replace(Regex("\\s+"), " ").trim()

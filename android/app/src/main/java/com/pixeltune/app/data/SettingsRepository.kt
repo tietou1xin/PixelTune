@@ -26,15 +26,33 @@ data class UserDefaults(
 data class AiConfig(
     val baseUrl: String = DEFAULT_BASE,
     val model: String = DEFAULT_MODEL,
-    val apiKey: String = ""
+    val apiKey: String = "",
+    /** 本地 / 局域网服务（Ollama、LM Studio）可能不需要密钥。 */
+    val noKey: Boolean = false
 ) {
-    val enabled: Boolean get() = apiKey.isNotBlank()
+    val enabled: Boolean get() = apiKey.isNotBlank() || noKey
     companion object {
         // Magpie（局域网 OpenAI 兼容网关）
         const val DEFAULT_BASE = "http://192.168.50.123:3425/v1/chat/completions"
         const val DEFAULT_MODEL = "group/auto-deepseek-v4-1-flash"
     }
 }
+
+
+/**
+ * 远程乐谱库（默认面向 Gitee 镜像）。
+ *
+ * 仓库结构：`catalog.json` + `midi/<file>.mid`，内容必须是公有领域 / CC0。
+ * 地址示例：
+ * - catalog：`https://gitee.com/<owner>/<repo>/raw/main/catalog.json`
+ * - MIDI：`https://gitee.com/<owner>/<repo>/raw/main/midi/`
+ */
+data class ScoreLibraryConfig(
+    val enabled: Boolean = false,
+    val catalogUrl: String = "",
+    val midiBaseUrl: String = "",
+    val token: String = ""
+)
 
 class SettingsRepository(private val context: Context) {
 
@@ -50,6 +68,11 @@ class SettingsRepository(private val context: Context) {
         val aiBase = stringPreferencesKey("ai_base")
         val aiModel = stringPreferencesKey("ai_model")
         val aiKey = stringPreferencesKey("ai_key")
+        val aiNoKey = stringPreferencesKey("ai_no_key")
+        val libEnabled = stringPreferencesKey("lib_enabled")
+        val libCatalog = stringPreferencesKey("lib_catalog")
+        val libMidi = stringPreferencesKey("lib_midi")
+        val libToken = stringPreferencesKey("lib_token")
     }
 
     val defaults: Flow<UserDefaults> = context.dataStore.data.map { prefs ->
@@ -80,7 +103,8 @@ class SettingsRepository(private val context: Context) {
         AiConfig(
             baseUrl = prefs[Keys.aiBase] ?: AiConfig.DEFAULT_BASE,
             model = prefs[Keys.aiModel] ?: AiConfig.DEFAULT_MODEL,
-            apiKey = prefs[Keys.aiKey] ?: ""
+            apiKey = prefs[Keys.aiKey] ?: "",
+            noKey = prefs[Keys.aiNoKey]?.toBooleanStrictOrNull() ?: false
         )
     }
 
@@ -89,6 +113,25 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.aiBase] = c.baseUrl.trim()
             prefs[Keys.aiModel] = c.model.trim()
             prefs[Keys.aiKey] = c.apiKey.trim()
+            prefs[Keys.aiNoKey] = c.noKey.toString()
+        }
+    }
+
+    val scoreLibrary: Flow<ScoreLibraryConfig> = context.dataStore.data.map { prefs ->
+        ScoreLibraryConfig(
+            enabled = prefs[Keys.libEnabled]?.toBooleanStrictOrNull() ?: false,
+            catalogUrl = prefs[Keys.libCatalog] ?: "",
+            midiBaseUrl = prefs[Keys.libMidi] ?: "",
+            token = prefs[Keys.libToken] ?: ""
+        )
+    }
+
+    suspend fun saveScoreLibrary(c: ScoreLibraryConfig) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.libEnabled] = c.enabled.toString()
+            prefs[Keys.libCatalog] = c.catalogUrl.trim()
+            prefs[Keys.libMidi] = c.midiBaseUrl.trim()
+            prefs[Keys.libToken] = c.token.trim()
         }
     }
 

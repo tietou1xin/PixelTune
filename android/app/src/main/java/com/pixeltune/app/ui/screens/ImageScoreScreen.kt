@@ -37,23 +37,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.pixeltune.app.MainViewModel
 import com.pixeltune.app.data.AiConfig
-import com.pixeltune.audio.score.JianpuOcrNormalizer
+import com.pixeltune.audio.score.JianpuTextNormalizer
 import com.pixeltune.app.ui.components.SurfaceCard
 import com.pixeltune.app.ui.theme.Cyan
 import com.pixeltune.app.ui.theme.Ink
@@ -62,10 +57,10 @@ import com.pixeltune.app.ui.theme.TextSecondary
 import com.pixeltune.app.ui.theme.Violet
 
 /**
- * 图片简谱：拍照/选图 → OCR 识别数字 → 用户校对 → 转换。
+ * 图片简谱：选图 → 视觉大模型识谱 → 用户校对 → 转换。
  *
- * 说明：简谱的八度点、时值线等符号 OCR 无法可靠读取，因此识别结果必须由用户核对，
- * 这是把不可靠的自动识别 + 人工校对结合起来的务实做法。
+ * v1.4 起移除本地普通 OCR：普通 OCR 读不出八度点/减时线，结果不可用；
+ * 统一交给视觉大模型，再由用户校对。可配置 Magpie、OpenAI 或局域网本地模型。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,12 +69,7 @@ fun ImageScoreScreen(
     onImported: () -> Unit,
     onBack: () -> Unit
 ) {
-    val context = LocalContext.current
-    val recognizer = remember { TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) }
-    DisposableEffect(Unit) { onDispose { recognizer.close() } }
-
     var text by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var showAiSettings by remember { mutableStateOf(false) }
@@ -91,7 +81,7 @@ fun ImageScoreScreen(
         aiError = null
         vm.recognizeWithAi(u) { result, err ->
             if (result != null) {
-                text = JianpuOcrNormalizer.normalize(result)
+                text = JianpuTextNormalizer.normalize(result)
                 status = "AI 识别完成，请务必校对"
             } else {
                 aiError = err ?: "AI 识谱失败"
@@ -102,32 +92,15 @@ fun ImageScoreScreen(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         imageUri = uri
-        busy = true
-        status = null
-        val image = try {
-            InputImage.fromFilePath(context, uri)
-        } catch (e: Exception) {
-            busy = false
-            status = "无法读取图片：${e.message}"
-            return@rememberLauncherForActivityResult
-        }
-        recognizer.process(image)
-            .addOnSuccessListener { result ->
-                busy = false
-                text = JianpuOcrNormalizer.normalize(result.text)
-                if (text.isBlank()) status = "没识别到数字，试试更清晰的图片"
-            }
-            .addOnFailureListener { e ->
-                busy = false
-                status = "识别失败：${e.message}"
-            }
+        status = "图片已选择，点「AI 识谱」上传识别"
+        aiError = null
     }
 
     Scaffold(
         containerColor = Ink,
         topBar = {
             TopAppBar(
-                title = { Text("图片简谱") },
+                title = { Text("AI 图片识谱") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
                 },
@@ -164,13 +137,13 @@ fun ImageScoreScreen(
                     Icon(Icons.Filled.Image, null, tint = Cyan)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("选择或拍摄简谱图片", style = MaterialTheme.typography.titleSmall)
+                        Text("选择简谱图片", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            if (imageUri == null) "支持照片 / 截图，识别后可修改" else "已选择图片，可重新选择",
+                            if (imageUri == null) "支持照片 / 截图；识别后先校对再转换"
+                            else "已选择图片，可重新选择",
                             style = MaterialTheme.typography.bodySmall, color = TextSecondary
                         )
                     }
-                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Cyan, strokeWidth = 2.dp)
                 }
             }
 
@@ -178,11 +151,10 @@ fun ImageScoreScreen(
             SurfaceCard(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
-                    if (vm.aiConfig.enabled) {
-                        val u = imageUri
-                        if (u == null) aiError = "请先选择图片" else showAiConfirm = true
-                    } else {
-                        showAiSettings = true
+                    when {
+                        !vm.aiConfig.enabled -> showAiSettings = true
+                        imageUri == null -> aiError = "请先选择图片"
+                        else -> showAiConfirm = true
                     }
                 }
             ) {
@@ -190,12 +162,12 @@ fun ImageScoreScreen(
                     Icon(Icons.Filled.AutoAwesome, null, tint = Violet)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("AI 识谱（更准）", style = MaterialTheme.typography.titleSmall)
+                        Text("AI 识谱", style = MaterialTheme.typography.titleSmall)
                         Text(
                             if (vm.aiConfig.enabled)
-                                "会把图片上传到大模型，结果仍需校对"
+                                "上传图片给视觉大模型；八度 / 时值仍需人工校对"
                             else
-                                "需配置大模型密钥；更擅长八度/时值，但需联网",
+                                "需先配置视觉大模型（Magpie / OpenAI / 本地兼容接口）",
                             style = MaterialTheme.typography.bodySmall, color = TextSecondary
                         )
                     }
@@ -214,7 +186,7 @@ fun ImageScoreScreen(
                 TextButton(
                     onClick = {
                         when {
-                            text.isBlank() -> status = "请先输入或识别简谱"
+                            text.isBlank() -> status = "请先识别或手动输入简谱"
                             vm.aiConfig.enabled -> showAiRefineConfirm = true
                             else -> showAiSettings = true
                         }
@@ -238,7 +210,7 @@ fun ImageScoreScreen(
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth().height(260.dp),
+                modifier = Modifier.fillMaxWidth().height(280.dp),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
                 ),
@@ -252,12 +224,10 @@ fun ImageScoreScreen(
             }
 
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "提示：识别只负责数字，八度与时值务必核对，否则节奏会不对。",
-                    style = MaterialTheme.typography.bodySmall, color = TextSecondary
-                )
-            }
+            Text(
+                "提示：模型仍可能读错八度点、减时线和附点，务必逐句核对；校对后的文本会走与手动简谱相同的解析与编曲。",
+                style = MaterialTheme.typography.bodySmall, color = TextSecondary
+            )
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -267,7 +237,7 @@ fun ImageScoreScreen(
             onDismissRequest = { showAiConfirm = false },
             title = { Text("上传图片？") },
             text = {
-                Text("该功能会把这张简谱图片发送到你配置的大模型服务进行识别。图片会离开本机，请确认后再继续。识别结果仍需你自己校对。")
+                Text("该功能会把这张简谱图片发送到你配置的视觉大模型服务。图片会离开本机（若配置的是局域网本地模型，则只在局域网内）。识别结果仍需你自己校对。")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -284,7 +254,7 @@ fun ImageScoreScreen(
             onDismissRequest = { showAiRefineConfirm = false },
             title = { Text("上传简谱文本？") },
             text = {
-                Text("会把当前编辑器里的简谱文本发送到你配置的大模型服务，用于修正空格、粘连数字和全角符号。提示词要求它不改音高、不增删音符，但结果仍需你校对。")
+                Text("会把当前编辑器里的简谱文本发送到你配置的模型，用于修正空格、粘连数字和全角符号。提示词要求它不改音高、不增删音符，但结果仍需你校对。")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -308,13 +278,16 @@ fun ImageScoreScreen(
         var base by remember { mutableStateOf(vm.aiConfig.baseUrl) }
         var model by remember { mutableStateOf(vm.aiConfig.model) }
         var key by remember { mutableStateOf(vm.aiConfig.apiKey) }
+        var noKey by remember { mutableStateOf(vm.aiConfig.noKey) }
         AlertDialog(
             onDismissRequest = { showAiSettings = false },
-            title = { Text("大模型识谱设置") },
+            title = { Text("视觉模型设置") },
             text = {
                 Column {
                     Text(
-                        "填写 OpenAI 兼容的接口地址、模型名与密钥。密钥仅保存在本机应用私有目录，不会上传到我们的服务器。",
+                        "OpenAI 兼容接口。可填 Magpie 网关、OpenAI，或局域网里的 Ollama / LM Studio " +
+                            "（例如 http://192.168.1.10:11434/v1/chat/completions，模型 qwen2.5vl:7b）。" +
+                            "密钥仅保存在本机应用私有目录。",
                         style = MaterialTheme.typography.bodySmall, color = TextSecondary
                     )
                     Spacer(Modifier.height(10.dp))
@@ -339,11 +312,22 @@ fun ImageScoreScreen(
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                         textStyle = MaterialTheme.typography.bodySmall
                     )
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(
+                            checked = noKey,
+                            onCheckedChange = { noKey = it }
+                        )
+                        Text(
+                            "本地 / 局域网服务，无需密钥",
+                            style = MaterialTheme.typography.bodySmall, color = TextSecondary
+                        )
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    vm.saveAiConfig(AiConfig(base, model, key))
+                    vm.saveAiConfig(AiConfig(base, model, key, noKey))
                     showAiSettings = false
                 }) { Text("保存", color = Cyan) }
             },
@@ -351,4 +335,3 @@ fun ImageScoreScreen(
         )
     }
 }
-

@@ -75,6 +75,16 @@ fun ScoreImportScreen(
         }
     }
 
+    val openPicker = {
+        picker.launch(
+            arrayOf(
+                "audio/midi", "audio/x-midi", "application/x-midi",
+                "application/xml", "text/xml", "text/plain",
+                "application/octet-stream", "*/*"
+            )
+        )
+    }
+
     Scaffold(
         containerColor = Ink,
         topBar = {
@@ -144,15 +154,7 @@ fun ScoreImportScreen(
                 Spacer(Modifier.height(14.dp))
                 SurfaceCard(
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        picker.launch(
-                            arrayOf(
-                                "audio/midi", "audio/x-midi", "application/x-midi",
-                                "application/xml", "text/xml", "text/plain",
-                                "application/octet-stream", "*/*"
-                            )
-                        )
-                    }
+                    onClick = openPicker
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Piano, null, tint = Violet)
@@ -199,6 +201,21 @@ fun ScoreImportScreen(
                 StatChip("格式", score.formatLabel)
                 StatChip("速度", if (score.bpm > 1) "${score.bpm.toInt()} BPM" else "—")
                 StatChip("音符", "${score.noteCount}")
+            }
+
+            Spacer(Modifier.height(12.dp))
+            SurfaceCard(Modifier.fillMaxWidth(), onClick = openPicker) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Piano, null, tint = Cyan)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("更换乐谱", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "重新选择 MIDI / MusicXML / 简谱文本，或从乐谱搜索重新导入",
+                            style = MaterialTheme.typography.bodySmall, color = TextSecondary
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(20.dp))

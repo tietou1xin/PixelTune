@@ -181,7 +181,7 @@ fun HomeScreen(
                         ) {
                             Icon(Icons.Filled.Image, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("图片简谱", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("AI 识谱", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
