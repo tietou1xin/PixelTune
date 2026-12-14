@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### 2026-12-14 — v1.5.6：支持 Responses API（自动回退）
+
+**新增**
+- 视觉模型支持两种协议：
+  - **Chat Completions**：`/v1/chat/completions`；
+  - **Responses**：`/v1/responses`。
+- 设置页新增「接口协议」：自动 / Chat / Responses。
+  - 自动：Magpie、OpenAI 优先 Responses；Ollama / LM Studio / localhost 走 Chat；
+  - Responses 404/405/不支持时自动回退 Chat。
+- Responses 流式解析：
+  - `response.reasoning_summary_text.delta` → 跑马灯；
+  - `response.output_text.delta` / `.done` → 正文；
+  - `response.completed` → 结束与 usage/tokens；
+  - 非流式 JSON 也能解析 `output[]` 与 `usage`。
+- 已用 Magpie `/v1/responses` + 图片实测：19 秒返回正文与结束事件。
+
+**版本**
+- `versionCode=10506`、`versionName=1.5.6`。
+
 ### 2026-12-14 — v1.5.5：去掉识谱 5 分钟硬上限，修复流结束阻塞
 
 **修复**

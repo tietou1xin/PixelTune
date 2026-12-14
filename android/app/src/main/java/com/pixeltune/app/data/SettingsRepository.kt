@@ -38,7 +38,9 @@ data class AiConfig(
      * 推理强度：minimal / low / high / max。空字符串表示不发送。
      * 视觉识谱默认 low：兼顾识别质量与耗时，不建议 high。
      */
-    val reasoningEffort: String = DEFAULT_REASONING
+    val reasoningEffort: String = DEFAULT_REASONING,
+    /** 接口协议：auto / chat / responses。 */
+    val protocol: String = "auto"
 ) {
     val enabled: Boolean get() = apiKey.isNotBlank() || noKey
     companion object {
@@ -102,6 +104,7 @@ class SettingsRepository(private val context: Context) {
         val aiNoKey = stringPreferencesKey("ai_no_key")
         val aiMaxTokens = stringPreferencesKey("ai_max_tokens")
         val aiReasoning = stringPreferencesKey("ai_reasoning")
+        val aiProtocol = stringPreferencesKey("ai_protocol")
         val libEnabled = stringPreferencesKey("lib_enabled")
         val libRepos = stringPreferencesKey("lib_repos")
         val libCatalog = stringPreferencesKey("lib_catalog")
@@ -143,7 +146,8 @@ class SettingsRepository(private val context: Context) {
                 ?.takeIf { it == 0 || it in 512..384000 }
                 ?: AiConfig.DEFAULT_MAX_TOKENS,
             reasoningEffort = prefs[Keys.aiReasoning]?.ifBlank { AiConfig.DEFAULT_REASONING }
-                ?: AiConfig.DEFAULT_REASONING
+                ?: AiConfig.DEFAULT_REASONING,
+            protocol = prefs[Keys.aiProtocol] ?: "auto"
         )
     }
 
@@ -155,6 +159,7 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.aiNoKey] = c.noKey.toString()
             prefs[Keys.aiMaxTokens] = c.maxTokens.toString()
             prefs[Keys.aiReasoning] = c.reasoningEffort
+            prefs[Keys.aiProtocol] = c.protocol
         }
     }
 

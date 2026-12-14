@@ -16,10 +16,10 @@ C64 SID、PICO-8、PC-98 FM 八种音源，最后导出 WAV。
 ### 1. 安装 APK
 
 ```
-dist/PixelTune-1.5.5-release.apk
+dist/PixelTune-1.5.6-release.apk
 ```
 
-`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10505`。当前 release 包使用 debug 签名，
+`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10506`。当前 release 包使用 debug 签名，
 仅供安装测试；上架前需要替换为生产 keystore（见 `docs/DEVELOPMENT_PLAN.md`）。
 
 ### 2. 使用流程
@@ -51,7 +51,7 @@ dist/PixelTune-1.5.5-release.apk
 **可选：大模型识谱（v1.5 起支持流式思考、tokens 计数与按意见修正）**
 
 图片识谱现在只走视觉大模型，普通 OCR 已移除。AI 识谱页右上角齿轮进入「视觉模型设置」：
-填 OpenAI 兼容地址与密钥后点「拉取模型清单」，从服务端 `/v1/models` 返回的真实列表里选择模型；
+填 OpenAI 兼容地址与密钥后点「拉取模型清单」；协议可选「自动 / Chat / Responses」，自动模式对 Magpie/OpenAI 优先 Responses、本地模型走 Chat 并自动回退，从服务端 `/v1/models` 返回的真实列表里选择模型；
 也可填局域网 Ollama / LM Studio 并勾选“无需密钥”。每次上传都会二次确认；结果一律进入校对编辑器。
 
 识谱按 SSE 流式读取：模型思考会实时显示在「模型思考（实时）」跑马灯里，读完再写入编辑器。
@@ -74,7 +74,7 @@ dist/PixelTune-1.5.5-release.apk
 ```bash
 cd android
 
-# 单元测试（引擎 30 个 + App 45 个，共 75 个）
+# 单元测试（引擎 30 个 + App 48 个，共 78 个）
 ../tools/gradle.sh test
 
 # 构建
@@ -171,8 +171,8 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装、Gi
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `dist/PixelTune-1.5.5-release.apk` | 13MB | 见 `dist/SHA256SUMS.txt` |
-| `dist/PixelTune-1.5.5-debug.apk` | 20MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.5.6-release.apk` | 13MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.5.6-debug.apk` | 20MB | 见 `dist/SHA256SUMS.txt` |
 
 `apksigner verify` 通过；release 包当前使用 debug keystore 签名，仅供安装测试。
 

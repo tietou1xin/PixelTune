@@ -88,6 +88,7 @@ fun AiSettingsScreen(
     var effort by remember {
         mutableStateOf(vm.aiConfig.reasoningEffort.ifBlank { AiConfig.DEFAULT_REASONING })
     }
+    var protocol by remember { mutableStateOf(vm.aiConfig.protocol.ifBlank { "auto" }) }
     var imageOnly by remember { mutableStateOf(true) }
 
     val canSave = base.isNotBlank() && model.isNotBlank() && (key.isNotBlank() || noKey)
@@ -106,7 +107,8 @@ fun AiSettingsScreen(
                 maxTokens = tokens.toIntOrNull()?.let { v ->
                     if (v <= 0) 0 else v.coerceIn(512, 384000)
                 } ?: AiConfig.DEFAULT_MAX_TOKENS,
-                reasoningEffort = effort
+                reasoningEffort = effort,
+                protocol = protocol
             )
         )
         onBack()
@@ -283,6 +285,20 @@ fun AiSettingsScreen(
                         Spacer(Modifier.width(4.dp))
                         Badge("推理", selected.reasoning)
                     }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Text("接口协议", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "自动：Magpie/OpenAI 优先 Responses，本地 Ollama/LM Studio 走 Chat；失败会自动回退。",
+                    style = MaterialTheme.typography.bodySmall, color = TextSecondary
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EffortChip("auto", "自动", protocol) { protocol = it }
+                    EffortChip("chat", "Chat", protocol) { protocol = it }
+                    EffortChip("responses", "Responses", protocol) { protocol = it }
                 }
 
                 Spacer(Modifier.height(14.dp))

@@ -178,7 +178,7 @@ fun ImageScoreScreen(
                         Text("AI 识谱", style = MaterialTheme.typography.titleSmall)
                         Text(
                             if (vm.aiConfig.enabled)
-                                "${vm.aiConfig.model} · 推理 ${vm.aiConfig.reasoningEffort.ifBlank { "默认" }}；八度 / 时值仍需校对"
+                                "${vm.aiConfig.model} · ${if (vm.aiConfig.protocol == "chat") "Chat" else if (vm.aiConfig.protocol == "responses") "Responses" else "自动"} · 推理 ${vm.aiConfig.reasoningEffort.ifBlank { "默认" }}；八度 / 时值仍需校对"
                             else
                                 "需先配置视觉大模型（Magpie / OpenAI / 本地兼容接口）",
                             style = MaterialTheme.typography.bodySmall, color = TextSecondary

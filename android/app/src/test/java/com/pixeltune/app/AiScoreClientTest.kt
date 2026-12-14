@@ -153,6 +153,46 @@ class AiScoreClientTest {
     }
 
     @Test
+    fun `responses url derivation`() {
+        assertEquals(
+            "http://h:1/v1/responses",
+            AiScoreClient.responsesUrl("http://h:1/v1/chat/completions")
+        )
+        assertEquals("http://h:1/v1/responses", AiScoreClient.responsesUrl("http://h:1/v1"))
+        assertEquals("http://h:1/v1/responses", AiScoreClient.responsesUrl("http://h:1/v1/responses"))
+    }
+
+    @Test
+    fun `builds responses payload with instructions and input image`() {
+        val cfg = AiConfig(apiKey = "k", reasoningEffort = "low", maxTokens = 0)
+        val p = AiScoreClient.buildResponsesPayload(
+            cfg, "sys", "识别", "data:image/jpeg;base64,AAAA", 0
+        )
+        assertEquals("sys", p.getString("instructions"))
+        assertEquals("low", p.getJSONObject("reasoning").getString("effort"))
+        assertTrue(p.getBoolean("stream"))
+        assertTrue(!p.has("max_output_tokens"))
+        val content = p.getJSONArray("input").getJSONObject(0).getJSONArray("content")
+        assertEquals("input_text", content.getJSONObject(0).getString("type"))
+        assertEquals("input_image", content.getJSONObject(1).getString("type"))
+    }
+
+    @Test
+    fun `parses responses output and usage`() {
+        val body = """ 
+            {"status":"completed","output":[
+              {"type":"reasoning","summary":[{"text":"先看谱面"}]},
+              {"type":"message","content":[{"type":"output_text","text":"1 2 3"}]}
+            ],"usage":{"output_tokens":10,"output_tokens_details":{"reasoning_tokens":4}}}
+        """.trimIndent()
+        val r = AiScoreClient.parseResponsesReply(body)
+        assertEquals("1 2 3", r.content)
+        assertEquals("先看谱面", r.reasoning)
+        assertEquals(4, r.reasoningTokens)
+        assertEquals(10, r.completionTokens)
+    }
+
+    @Test
     fun `default is unlimited to match normal chat`() {
         assertEquals(0, AiConfig.DEFAULT_MAX_TOKENS)
     }
