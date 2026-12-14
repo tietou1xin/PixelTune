@@ -79,13 +79,13 @@ class AiScoreClientTest {
 
     @Test
     fun `payload carries model max tokens and image part`() {
-        val cfg = AiConfig(model = "group/auto-deepseek-v4-1-flash", apiKey = "k",
+        val cfg = AiConfig(model = "acme/vision-model", apiKey = "k",
             maxTokens = 12000, reasoningEffort = "")
         val user = org.json.JSONArray().put(
             org.json.JSONObject().put("type", "text").put("text", "识别这张简谱图片")
         )
         val p = AiScoreClient.buildPayload(cfg, "sys", user, cfg.maxTokens)
-        assertEquals("group/auto-deepseek-v4-1-flash", p.getString("model"))
+        assertEquals("acme/vision-model", p.getString("model"))
         assertEquals(12000, p.getInt("max_tokens"))
         assertTrue(!p.has("reasoning"))
         assertEquals(2, p.getJSONArray("messages").length())
@@ -121,7 +121,7 @@ class AiScoreClientTest {
     fun `parses vision and reasoning metadata from model list`() {
         val body = """
             {"data":[
-              {"id":"group/auto-deepseek-v4-1-flash","display_name":"DeepSeek V4.1 Flash",
+              {"id":"acme/vision-model","display_name":"Acme Vision",
                "modalities":{"input":["text","image"],"output":["text"]},"reasoning":true,
                "max_output_tokens":384000,
                "supported_reasoning_levels":[{"effort":"low"},{"effort":"high"},{"effort":"max"}]},
