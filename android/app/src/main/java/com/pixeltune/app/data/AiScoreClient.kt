@@ -40,7 +40,6 @@ object AiScoreClient {
     }
 
     private const val READ_TIMEOUT_MS = 100_000
-    private const val STALL_MS = 90_000
     private const val MAX_STREAM_MS = 30L * 60 * 1000
 
     private const val RETRY_HINT = """
@@ -91,12 +90,11 @@ object AiScoreClient {
         { _, _, _, _ -> }
     ): String {
         if (!cfg.enabled) throw AiException("未配置大模型密钥")
-        val jpeg = prepareJpeg(imageBytes) ?: imageBytes
-        val actualMime = if (jpeg === imageBytes) mime else "image/jpeg"
+        val prepared = prepareImage(imageBytes, mime)
         val reply = executeSmart(
             cfg, PROMPT, null,
             "识别这张简谱图片，输出简谱文本。",
-            jpeg, actualMime, onProgress
+            prepared.bytes, prepared.mime, onProgress
         )
         return cleanWithFallback(reply.content)
     }
@@ -115,49 +113,64 @@ object AiScoreClient {
     ): String {
         if (!cfg.enabled) throw AiException("未配置大模型密钥")
         if (instruction.isBlank()) throw AiException("请先说明哪里不对")
-        val jpeg = prepareJpeg(imageBytes) ?: imageBytes
-        val actualMime = if (jpeg === imageBytes) mime else "image/jpeg"
+        val prepared = prepareImage(imageBytes, mime)
         val text = buildString {
             if (current.isNotBlank()) {
                 append("当前识别结果：\n").append(current.trim()).append("\n\n")
             }
             append("用户指出的问题：\n").append(instruction.trim())
         }
-        val reply = executeSmart(cfg, REVISE_PROMPT, null, text, jpeg, actualMime, onProgress)
+        val reply = executeSmart(cfg, REVISE_PROMPT, null, text, prepared.bytes, prepared.mime, onProgress)
         return cleanWithFallback(reply.content)
     }
 
-    private fun prepareJpeg(imageBytes: ByteArray): ByteArray? {
+    private data class PreparedImage(val bytes: ByteArray, val mime: String)
+
+    /**
+     * 长边 ≤ 2400 且 ≤3MB 的图片直接原样上传（与在 OpenCode 里贴图一致），
+     * 不再无谓地压成小 JPEG；只有超大照片才缩放。
+     */
+    private fun prepareImage(imageBytes: ByteArray, mime: String): PreparedImage {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, bounds) }
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        if (w <= 0 || h <= 0) return PreparedImage(imageBytes, mime)
+        val maxSide = maxOf(w, h)
+        if (maxSide <= 2400 && imageBytes.size <= 3_000_000) {
+            return PreparedImage(imageBytes, mime)
+        }
         val src = runCatching {
             BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
-        }.getOrNull() ?: return null
+        }.getOrNull() ?: return PreparedImage(imageBytes, mime)
         try {
-            val bmp = normalizeSize(src)
+            val bmp = normalizeSize(src, 2400)
             try {
-                return jpegOf(bmp)
+                val isPng = mime == "image/png"
+                val out = ByteArrayOutputStream()
+                if (isPng) {
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    return PreparedImage(out.toByteArray(), "image/png")
+                }
+                bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                return PreparedImage(out.toByteArray(), "image/jpeg")
             } finally {
-                bmp.recycle()
+                if (!bmp.isRecycled) bmp.recycle()
             }
         } finally {
             if (!src.isRecycled) src.recycle()
         }
     }
 
-    private fun normalizeSize(src: Bitmap): Bitmap {
-        val maxSide = maxOf(src.width, src.height)
-        if (maxSide <= 1600) return src
-        val scale = 1600f / maxSide
+    private fun normalizeSize(src: Bitmap, maxSide: Int = 2400): Bitmap {
+        val side = maxOf(src.width, src.height)
+        if (side <= maxSide) return src
+        val scale = maxSide.toFloat() / side
         val w = (src.width * scale).toInt().coerceAtLeast(1)
         val h = (src.height * scale).toInt().coerceAtLeast(1)
         val scaled = Bitmap.createScaledBitmap(src, w, h, true)
         if (scaled !== src) src.recycle()
         return scaled
-    }
-
-    private fun jpegOf(bmp: Bitmap, quality: Int = 90): ByteArray {
-        val out = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.JPEG, quality, out)
-        return out.toByteArray()
     }
 
     private fun imageContent(bytes: ByteArray, mime: String, text: String): JSONArray {
@@ -365,9 +378,6 @@ object AiScoreClient {
             while (line != null) {
                 if (System.currentTimeMillis() - startedAt > MAX_STREAM_MS) {
                     throw AiException("模型响应超过 ${MAX_STREAM_MS / 60000} 分钟，已停止。")
-                }
-                if (System.currentTimeMillis() - lastActivity > STALL_MS) {
-                    throw AiException("模型 ${STALL_MS / 1000} 秒没有新的输出，已停止（最后事件：${lastType.ifBlank { "未知" }}）。")
                 }
                 val l = line.trim()
                 if (l.startsWith("data:")) {
@@ -880,9 +890,6 @@ object AiScoreClient {
             while (line != null) {
                 if (System.currentTimeMillis() - startedAt > MAX_STREAM_MS) {
                     throw AiException("模型响应超过 ${MAX_STREAM_MS / 60000} 分钟，已停止。")
-                }
-                if (System.currentTimeMillis() - lastActivity > STALL_MS) {
-                    throw AiException("模型 ${STALL_MS / 1000} 秒没有新的输出，已停止（最后事件：${lastType.ifBlank { "未知" }}）。")
                 }
                 val l = line.trim()
                 if (l.startsWith("data:")) {

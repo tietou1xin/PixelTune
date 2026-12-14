@@ -41,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +61,7 @@ import com.pixeltune.app.ui.theme.Ink
 import com.pixeltune.app.ui.theme.Surface2
 import com.pixeltune.app.ui.theme.TextSecondary
 import com.pixeltune.app.ui.theme.Violet
+import kotlinx.coroutines.delay
 
 /**
  * 图片简谱：选图 → 视觉大模型识谱 → 用户校对 → 转换。
@@ -84,6 +86,15 @@ fun ImageScoreScreen(
     var fixNote by remember { mutableStateOf("") }
     var scoreTitle by remember { mutableStateOf("") }
     var aiError by remember { mutableStateOf<String?>(null) }
+    var elapsedSec by remember { mutableStateOf(0) }
+
+    LaunchedEffect(vm.aiBusy) {
+        elapsedSec = 0
+        while (vm.aiBusy) {
+            delay(1000)
+            elapsedSec++
+        }
+    }
 
     fun runAi(u: Uri) {
         aiError = null
@@ -205,7 +216,18 @@ fun ImageScoreScreen(
             }
             vm.aiStage?.let {
                 Spacer(Modifier.height(6.dp))
-                Text(it, color = Cyan, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (vm.aiBusy) "$it · 已等待 ${elapsedSec}s" else it,
+                    color = Cyan,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (vm.aiBusy && elapsedSec >= 30) {
+                    Text(
+                        "部分网关不返回思考内容，正文会在模型思考完成后出现；可随时取消。",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
             if (vm.aiBusy || vm.aiReasoning.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
