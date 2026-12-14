@@ -7,6 +7,8 @@
 芯片声道上，用带限波表 / FM 合成器重新演奏。支持 NES、Game Boy、Arcade、Retro Synth、MSX、
 C64 SID、PICO-8、PC-98 FM 八种音源，最后导出 WAV。
 
+> 许可证：代码 MIT（见 [LICENSE](LICENSE)，作者 ixin）；乐谱库仅接入 PD/CC0 内容；音频处理默认本地完成。
+
 ---
 
 ## 快速开始
