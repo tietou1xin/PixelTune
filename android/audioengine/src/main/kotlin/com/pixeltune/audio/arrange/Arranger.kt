@@ -38,7 +38,9 @@ data class StyleConfig(
     val sweepCents: Float = 0f,
     val arpDiv: Int = 2,
     val melodyOctave: Int = 0,
-    val bassOctave: Int = 0
+    val bassOctave: Int = 0,
+    /** 鼓组：nes / gb / arcade / retro。 */
+    val drumKit: String = "nes"
 )
 
 object Styles {
@@ -52,19 +54,44 @@ object Styles {
         ChipStyle.GAMEBOY, listOf("pulse1", "pulse2", "wave", "noise"),
         dutyMelody = 0.5f, dutyHarmony = 0.125f,
         attack = 0.004, decay = 0.10, sustain = 0.65f, release = 0.016,
-        bassChannel = "wave", arpDiv = 2
+        bassChannel = "wave", arpDiv = 2, drumKit = "gb"
     )
     val ARCADE = StyleConfig(
         ChipStyle.ARCADE, listOf("pulse1", "pulse2", "pulse3", "triangle", "noise"),
         dutyMelody = 0.25f, dutyHarmony = 0.5f,
         attack = 0.002, decay = 0.03, sustain = 0.85f, release = 0.010,
-        bassChannel = "triangle", vibratoCents = 8f, arpDiv = 4
+        bassChannel = "triangle", vibratoCents = 8f, arpDiv = 4, drumKit = "arcade"
     )
     val RETRO = StyleConfig(
-        ChipStyle.RETRO_SYNTH, listOf("pulse1", "pulse2", "triangle", "noise"),
+        ChipStyle.RETRO_SYNTH, listOf("pulse1", "pulse2", "wave", "noise"),
         dutyMelody = 0.5f, dutyHarmony = 0.25f,
         attack = 0.02, decay = 0.18, sustain = 0.6f, release = 0.05,
-        bassChannel = "triangle", vibratoCents = 14f, sweepCents = -18f, arpDiv = 2
+        bassChannel = "wave", vibratoCents = 14f, sweepCents = -18f, arpDiv = 2,
+        drumKit = "retro"
+    )
+    val MSX = StyleConfig(
+        ChipStyle.MSX, listOf("pulse1", "pulse2", "pulse3", "noise"),
+        dutyMelody = 0.5f, dutyHarmony = 0.25f,
+        attack = 0.002, decay = 0.05, sustain = 0.80f, release = 0.010,
+        bassChannel = "pulse3", arpDiv = 3, drumKit = "msx"
+    )
+    val SID = StyleConfig(
+        ChipStyle.C64_SID, listOf("pulse1", "pulse2", "wave", "noise"),
+        dutyMelody = 0.5f, dutyHarmony = 0.25f,
+        attack = 0.010, decay = 0.15, sustain = 0.70f, release = 0.050,
+        bassChannel = "wave", vibratoCents = 10f, arpDiv = 2, drumKit = "sid"
+    )
+    val PICO8 = StyleConfig(
+        ChipStyle.PICO8, listOf("pulse1", "pulse2", "triangle", "noise"),
+        dutyMelody = 0.5f, dutyHarmony = 0.125f,
+        attack = 0.001, decay = 0.03, sustain = 0.80f, release = 0.008,
+        bassChannel = "triangle", arpDiv = 4, drumKit = "pico"
+    )
+    val PC98 = StyleConfig(
+        ChipStyle.PC98_FM, listOf("fm1", "fm2", "fm3", "noise"),
+        dutyMelody = 0.5f, dutyHarmony = 0.5f,
+        attack = 0.005, decay = 0.12, sustain = 0.75f, release = 0.030,
+        bassChannel = "fm3", vibratoCents = 4f, arpDiv = 2, drumKit = "pc98"
     )
 
     fun of(style: ChipStyle): StyleConfig = when (style) {
@@ -72,6 +99,10 @@ object Styles {
         ChipStyle.GAMEBOY -> GAMEBOY
         ChipStyle.ARCADE -> ARCADE
         ChipStyle.RETRO_SYNTH -> RETRO
+        ChipStyle.MSX -> MSX
+        ChipStyle.C64_SID -> SID
+        ChipStyle.PICO8 -> PICO8
+        ChipStyle.PC98_FM -> PC98
     }
 }
 
@@ -149,6 +180,24 @@ class Arranger(private val params: EngineParams) {
         }
         out.addAll(monoGuard(arpNotes))
 
+        // Arcade：第三脉冲做高八度装饰层，形成街机式双琶音。
+        if (style.style == ChipStyle.ARCADE && style.channels.size >= 3) {
+            val layer = ArrayList<ChipNote>()
+            arpNotes.forEachIndexed { index, note ->
+                if (index % 2 == 1) {
+                    layer.add(
+                        note.copy(
+                            channel = style.channels[2],
+                            pitch = fold(note.pitch + 12, 60, 96),
+                            volume = 4,
+                            duty = 0.125f
+                        )
+                    )
+                }
+            }
+            out.addAll(monoGuard(layer))
+        }
+
         // 低音
         val bassChannel = style.bassChannel
         val bassNotes = ArrayList<ChipNote>()
@@ -187,10 +236,47 @@ class Arranger(private val params: EngineParams) {
         if (params.addDrums && events.drums.isNotEmpty()) {
             val drums = ArrayList<ChipNote>()
             for (h in events.drums) {
-                val (period, dur, vol, short) = when (h.kind) {
-                    "kick" -> DrumSpec(15, 0.085, 15, false)
-                    "hat" -> DrumSpec(3, 0.032, 10, true)
-                    else -> DrumSpec(8, 0.065, 13, false)
+                val (period, dur, vol, short) = when (style.drumKit) {
+                    "gb" -> when (h.kind) {
+                        "kick" -> DrumSpec(14, 0.060, 15, false)
+                        "hat" -> DrumSpec(2, 0.022, 9, true)
+                        else -> DrumSpec(7, 0.048, 12, false)
+                    }
+                    "arcade" -> when (h.kind) {
+                        "kick" -> DrumSpec(15, 0.100, 15, false)
+                        "hat" -> DrumSpec(2, 0.026, 11, true)
+                        else -> DrumSpec(6, 0.052, 14, false)
+                    }
+                    "retro" -> when (h.kind) {
+                        "kick" -> DrumSpec(15, 0.120, 14, false)
+                        "hat" -> DrumSpec(5, 0.040, 8, true)
+                        else -> DrumSpec(9, 0.085, 12, false)
+                    }
+                    "msx" -> when (h.kind) {
+                        "kick" -> DrumSpec(15, 0.080, 15, false)
+                        "hat" -> DrumSpec(3, 0.028, 10, true)
+                        else -> DrumSpec(8, 0.060, 13, false)
+                    }
+                    "sid" -> when (h.kind) {
+                        "kick" -> DrumSpec(15, 0.110, 15, false)
+                        "hat" -> DrumSpec(4, 0.035, 9, true)
+                        else -> DrumSpec(9, 0.080, 13, false)
+                    }
+                    "pico" -> when (h.kind) {
+                        "kick" -> DrumSpec(15, 0.050, 15, false)
+                        "hat" -> DrumSpec(2, 0.018, 9, true)
+                        else -> DrumSpec(7, 0.040, 12, false)
+                    }
+                    "pc98" -> when (h.kind) {
+                        "kick" -> DrumSpec(15, 0.090, 15, false)
+                        "hat" -> DrumSpec(2, 0.030, 10, true)
+                        else -> DrumSpec(6, 0.060, 13, false)
+                    }
+                    else -> when (h.kind) {
+                        "kick" -> DrumSpec(15, 0.085, 15, false)
+                        "hat" -> DrumSpec(3, 0.032, 10, true)
+                        else -> DrumSpec(8, 0.065, 13, false)
+                    }
                 }
                 drums.add(ChipNote(
                     channel = "noise", start = h.timeSec * timeScale,

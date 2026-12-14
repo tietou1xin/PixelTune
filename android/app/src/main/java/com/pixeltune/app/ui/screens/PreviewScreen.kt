@@ -188,7 +188,7 @@ fun PreviewScreen(
                 Button(
                     onClick = {
                         val path = e?.outputPath
-                        if (path != null) Exporter.share(context, File(path))
+                        if (path != null) e?.let { Exporter.share(context, File(path), Exporter.suggestedName(it.title, it.style)) }
                     },
                     modifier = Modifier.weight(1f).height(50.dp),
                     shape = RoundedCornerShape(14.dp),

@@ -13,10 +13,10 @@ NES 的四个声道（Pulse ×2 / Triangle / Noise）上，用带限波表的芯
 ### 1. 安装 APK
 
 ```
-dist/PixelTune-1.4.1-release.apk
+dist/PixelTune-1.5.0-release.apk
 ```
 
-`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10401`。当前 release 包使用 debug 签名，
+`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10500`。当前 release 包使用 debug 签名，
 仅供安装测试；上架前需要替换为生产 keystore（见 `docs/DEVELOPMENT_PLAN.md`）。
 
 ### 2. 使用流程
@@ -25,6 +25,7 @@ dist/PixelTune-1.4.1-release.apk
 
 1. 首页选择「从乐谱创建 8-bit」：导入 MIDI / MusicXML / 简谱文本，或使用内置示例。
 2. 也可以通过「乐谱搜索」检索 Mutopia 公有领域曲库，或「AI 识谱」选图交给视觉大模型识别后校对。
+   搜索结果点开可先试听约 12 秒钢琴预览、确认曲目后再导入。
    当前搜索来源：
    - **Mutopia Project**（默认，当前网络稳定可达；古典/民谣）；
    - **Gitee 乐谱库**（可选，搜索页右上角设置 catalog.json / midi/ 地址与令牌；配置后优先使用）。
@@ -53,10 +54,17 @@ dist/PixelTune-1.4.1-release.apk
 首页底部「音频转换（实验性）」→ 选择 MP3 / AAC / FLAC / WAV / OGG → 自动转录 → 转换。
 仅建议旋律清晰的曲目；密集混音的旋律保真有限（见“已知限制”）。
 
-**可选：大模型识谱（v1.3）**
+**可选：大模型识谱（v1.3，v1.4.3 起支持拉取模型清单）**
 
-图片识谱现在只走视觉大模型，普通 OCR 已移除。可在设置中填 OpenAI 兼容接口（默认本机 Magpie 网关），
-也可填局域网里的 Ollama / LM Studio（勾选“无需密钥”）。每次上传都会二次确认；结果一律进入校对编辑器。
+图片识谱现在只走视觉大模型，普通 OCR 已移除。AI 识谱页右上角齿轮进入「视觉模型设置」：
+填 OpenAI 兼容地址与密钥后点「拉取模型清单」，从服务端 `/v1/models` 返回的真实列表里选择模型；
+也可填局域网 Ollama / LM Studio 并勾选“无需密钥”。每次上传都会二次确认；结果一律进入校对编辑器。
+
+识谱按 SSE 流式读取：模型思考会实时显示在「模型思考（实时）」跑马灯里，读完再写入编辑器。
+默认不发送 `max_tokens`（不限制），不指定推理强度，读超时 10 分钟——与直接在聊天里贴图一致。
+结果不理想时，在编辑器下方写一句修改意见，点「让 AI 按这些意见修正」即可带着原图重出一版。
+识别结果会先经过「乐谱预览」按小节排版（八度点/减时线/小节线），文本编辑器保留用于修改。
+识谱期间会启动前台保活服务，息屏或切后台不会中断请求，完成后自动停止。
 
 ---
 
@@ -72,7 +80,7 @@ dist/PixelTune-1.4.1-release.apk
 ```bash
 cd android
 
-# 单元测试（引擎 29 个 + App 15 个，共 44 个）
+# 单元测试（引擎 30 个 + App 45 个，共 75 个）
 ../tools/gradle.sh test
 
 # 构建
@@ -144,9 +152,10 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装、Gi
 
 - **Galaxy S23 Ultra（Android 16 / arm64）**：v1.2 乐谱搜索、乐谱转换、SAF 导出已走通。
   v1.4.1 真机已确认：示例简谱转换、「更换乐谱」入口、原曲参考轨与 8-bit A/B 播放。
+  v1.4.2 用 Magpie 网关实测视觉识谱（推理模型）正常返回简谱。
 - **Redmi Note 8（Android 17）**：音频链路 23.4s 音频流水线 6.6s，34s FLAC 流水线 8.9s；4:05 歌曲解码 26s + 流水线 54s。
 - **Android 16 arm64 模拟器**：`python3 tools/device_smoke.py` 自动完成安装 → 推入 MP3 → 转换 → 拉回 WAV。
-- v1.4 图片识谱已改为纯视觉模型；真实视觉接口待配置模型后补测。
+- v1.5.0：新增 MSX / C64 SID / PICO-8 / PC-98 FM 四种音源（首页下拉选择）；统一中文文件命名，导出/分享使用曲名。
 - 截图见 `dist/screenshot_home.png`、`dist/screenshot_preview.png`、`dist/screenshot_export.png`。
 
 ## 已知限制
@@ -168,8 +177,8 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装、Gi
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `dist/PixelTune-1.4.1-release.apk` | 13MB | 见 `dist/SHA256SUMS.txt` |
-| `dist/PixelTune-1.4.1-debug.apk` | 20MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.5.0-release.apk` | 13MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.5.0-debug.apk` | 20MB | 见 `dist/SHA256SUMS.txt` |
 
 `apksigner verify` 通过；release 包当前使用 debug keystore 签名，仅供安装测试。
 

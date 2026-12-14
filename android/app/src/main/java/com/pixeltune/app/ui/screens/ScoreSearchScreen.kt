@@ -1,9 +1,11 @@
 package com.pixeltune.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +40,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -53,6 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pixeltune.app.MainViewModel
 import com.pixeltune.app.data.ScoreLibraryConfig
+import com.pixeltune.app.data.RepoScoreLibraryClient
+import com.pixeltune.app.audio.AudioPlayer
+import androidx.media3.common.Player
 import com.pixeltune.app.ui.components.SurfaceCard
 import com.pixeltune.app.ui.theme.Cyan
 import com.pixeltune.app.ui.theme.Ink
@@ -61,7 +69,7 @@ import com.pixeltune.app.ui.theme.Surface2
 import com.pixeltune.app.ui.theme.TextSecondary
 import com.pixeltune.app.ui.theme.Violet
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ScoreSearchScreen(
     vm: MainViewModel,
@@ -186,21 +194,37 @@ fun ScoreSearchScreen(
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
             }
+            val repoSpecs = remember(vm.libraryConfig.repos) {
+                vm.libraryConfig.repos.lines().map { it.trim() }
+                    .filter { it.isNotBlank() && !it.startsWith("#") }
+            }
             LazyColumn(
                 modifier = Modifier.weight(1f).navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (vm.libraryConfig.enabled && repoSpecs.isNotEmpty()) {
+                    item {
+                        Column {
+                            Text(
+                                "已添加的仓库（点开展示目录）",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextSecondary
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            repoSpecs.forEach { spec ->
+                                RepoDirectoryCard(vm, spec)
+                                Spacer(Modifier.height(8.dp))
+                            }
+                        }
+                    }
+                }
                 items(vm.searchResults, key = { it.midiUrl }) { hit ->
                     val busy = vm.downloadingKey == hit.midiUrl
                     SurfaceCard(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
-                            if (vm.downloadingKey == null) {
-                                actionError = null
-                                vm.importSearchHit(hit) { err ->
-                                    if (err == null) onImported() else actionError = err
-                                }
-                            }
+                            actionError = null
+                            vm.openScorePreview(hit)
                         }
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -233,7 +257,7 @@ fun ScoreSearchScreen(
                                         .background(Surface2)
                                         .padding(horizontal = 12.dp, vertical = 8.dp)
                                 ) {
-                                    Text("转换", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("预览", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -246,48 +270,55 @@ fun ScoreSearchScreen(
 
     if (showLibrarySettings) {
         var enabled by remember { mutableStateOf(vm.libraryConfig.enabled) }
-        var catalog by remember { mutableStateOf(vm.libraryConfig.catalogUrl) }
-        var midiBase by remember { mutableStateOf(vm.libraryConfig.midiBaseUrl) }
+        var repos by remember { mutableStateOf(vm.libraryConfig.repos) }
         var token by remember { mutableStateOf(vm.libraryConfig.token) }
         var err by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { showLibrarySettings = false },
-            title = { Text("Gitee 乐谱库（可选）") },
+            title = { Text("GitHub / Gitee 乐谱库") },
             text = {
                 Column {
                     Text(
-                        "把公有领域 / CC0 乐谱镜像到 Gitee，仓库含 catalog.json 与 midi/ 目录。" +
-                            "配置后优先使用；不用于版权流行曲。",
+                        "直接填仓库地址，每行一个，例如 `Defiance99/midi-catalog` 或 " +
+                            "`https://gitee.com/owner/repo`。会扫描仓库里的 MIDI 文件，并读取 " +
+                            "catalog.json（如果有）。只用于公有领域 / CC0 曲谱。",
                         style = MaterialTheme.typography.bodySmall, color = TextSecondary
                     )
                     Spacer(Modifier.height(8.dp))
-                    Text(
-                        "catalog：https://gitee.com/<owner>/<repo>/raw/main/catalog.json\n" +
-                            "MIDI：https://gitee.com/<owner>/<repo>/raw/main/midi/",
-                        style = MaterialTheme.typography.bodySmall, color = TextSecondary
-                    )
-                    Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = enabled, onCheckedChange = { enabled = it })
                         Text("启用这个来源", style = MaterialTheme.typography.bodySmall)
                     }
-                    OutlinedTextField(
-                        value = catalog, onValueChange = { catalog = it },
-                        label = { Text("catalog.json 地址") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        textStyle = MaterialTheme.typography.bodySmall
+                    Text(
+                        "推荐仓库（点击添加）：",
+                        style = MaterialTheme.typography.labelSmall, color = TextSecondary
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ScoreLibraryConfig.PRESET_REPOS.forEach { preset ->
+                            TextButton(
+                                onClick = {
+                                    if (!repos.contains(preset)) {
+                                        repos = (repos.trimEnd() + "\n" + preset).trim()
+                                    }
+                                }
+                            ) { Text(preset, style = MaterialTheme.typography.labelSmall, color = Cyan) }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
-                        value = midiBase, onValueChange = { midiBase = it },
-                        label = { Text("midi/ 基址（以 / 结尾）") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        value = repos, onValueChange = { repos = it },
+                        label = { Text("仓库（每行一个）") },
+                        modifier = Modifier.fillMaxWidth().height(150.dp),
                         textStyle = MaterialTheme.typography.bodySmall
                     )
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(
                         value = token, onValueChange = { token = it },
-                        label = { Text("访问令牌（公开库可留空）") }, singleLine = true,
+                        label = { Text("访问令牌（公开仓库可留空）") }, singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         textStyle = MaterialTheme.typography.bodySmall
                     )
@@ -299,10 +330,10 @@ fun ScoreSearchScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (enabled && (catalog.isBlank() || midiBase.isBlank())) {
-                        err = "启用时需填写 catalog.json 与 midi/ 两个地址"
+                    if (enabled && repos.isBlank()) {
+                        err = "启用时至少填一个仓库"
                     } else {
-                        vm.saveLibraryConfig(ScoreLibraryConfig(enabled, catalog, midiBase, token))
+                        vm.saveLibraryConfig(ScoreLibraryConfig(enabled, repos, token))
                         showLibrarySettings = false
                     }
                 }) { Text("保存", color = Cyan) }
@@ -312,4 +343,283 @@ fun ScoreSearchScreen(
             }
         )
     }
+
+    vm.scorePreview?.let { preview ->
+        val context = LocalContext.current
+        val player = remember { AudioPlayer(context) }
+        var playing by remember { mutableStateOf(false) }
+
+        LaunchedEffect(preview.wavUri) {
+            preview.wavUri?.let { player.load(it) }
+            playing = false
+        }
+        DisposableEffect(player) {
+            val listener = object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    playing = isPlaying
+                }
+            }
+            player.addListener(listener)
+            onDispose {
+                player.player.pause()
+                player.release()
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = {
+                vm.closeScorePreview()
+            },
+            title = {
+                Text(
+                    preview.hit.title,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        listOfNotNull(
+                            preview.hit.composer.takeIf { it.isNotBlank() },
+                            preview.hit.instrumentation.takeIf { it.isNotBlank() },
+                            preview.hit.source
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    when {
+                        preview.busy -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                Modifier.size(18.dp), color = Cyan, strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("正在下载并生成试听…", style = MaterialTheme.typography.bodySmall)
+                        }
+                        preview.error != null -> Text(
+                            preview.error ?: "预览失败",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Violet
+                        )
+                        else -> {
+                            Text(
+                                "${preview.bpm.toInt()} BPM · ${preview.trackCount} 轨 · " +
+                                    "${preview.noteCount} 音符",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "试听为前 ${preview.durationSec.toInt()} 秒钢琴参考音轨，用于确认曲目与节奏。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Button(
+                                onClick = {
+                                    val uri = preview.wavUri ?: return@Button
+                                    if (playing) {
+                                        player.player.pause()
+                                    } else {
+                                        player.load(uri, play = true)
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Surface2, contentColor = Cyan
+                                )
+                            ) {
+                                Text(if (playing) "暂停试听" else "试听片段")
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !preview.busy && preview.midiUri != null,
+                    onClick = {
+                        vm.useScorePreview { err ->
+                            if (err == null) {
+                                vm.closeScorePreview()
+                                onImported()
+                            } else {
+                                actionError = err
+                            }
+                        }
+                    }
+                ) { Text("用这个乐谱", color = Cyan) }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.closeScorePreview() }) { Text("返回") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun RepoDirectoryCard(vm: MainViewModel, spec: String) {
+    val state = vm.repoTrees[spec]
+    var expanded by remember { mutableStateOf(false) }
+    var path by remember { mutableStateOf("") }
+    val repo = remember(spec) { RepoScoreLibraryClient.parseRepo(spec) }
+    val hostLabel = if (repo?.host == RepoScoreLibraryClient.Host.GITEE) "Gitee" else "GitHub"
+    val label = repo?.let { "$hostLabel · ${it.owner}/${it.name}" } ?: spec
+
+    LaunchedEffect(expanded, spec, vm.repoTrees[spec]) {
+        if (expanded && vm.repoTrees[spec] == null) vm.loadRepoTree(spec)
+    }
+
+    SurfaceCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            if (expanded) {
+                expanded = false
+            } else {
+                if (state?.browse == null && state?.busy != true) vm.loadRepoTree(spec)
+                expanded = true
+            }
+        }
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    when {
+                        state?.busy == true -> "正在读取目录…"
+                        state?.error != null -> state.error ?: ""
+                        state?.browse != null -> "${state.browse!!.root.midiCount} 个 MIDI"
+                        else -> "点击展开目录"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (state?.error != null) Violet else TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (state?.busy == true) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = Cyan, strokeWidth = 2.dp)
+            } else {
+                Text(if (expanded) "收起" else "展开", color = Cyan, fontSize = 12.sp)
+            }
+        }
+
+        if (expanded) {
+            Spacer(Modifier.height(8.dp))
+            when {
+                state == null || state.busy -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(16.dp), color = Cyan, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("正在读取仓库目录…", style = MaterialTheme.typography.bodySmall)
+                }
+                state.error != null -> Text(
+                    state.error ?: "读取失败",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Violet
+                )
+                else -> {
+                    val root = state.browse!!.root
+                    val dir = findRepoDir(root, path) ?: root
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${root.name}/${dir.path}".trimEnd('/'),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Cyan,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (dir.path.isNotBlank()) {
+                            Text(
+                                "上一级",
+                                color = Cyan,
+                                fontSize = 12.sp,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Surface2)
+                                    .clickable { path = dir.path.substringBeforeLast('/', "") }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    dir.dirs.forEach { child ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { path = child.path }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("▸", color = Cyan)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                child.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                "${child.midiCount} 个",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                    dir.files.take(100).forEach { file ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { vm.openScorePreview(file.hit) }
+                                .padding(vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("♪", color = Violet)
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    file.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (file.composer.isNotBlank()) {
+                                    Text(
+                                        file.composer,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (dir.files.size > 100) {
+                        Text(
+                            "仅显示前 100 个，继续用关键词搜索。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+                    if (dir.dirs.isEmpty() && dir.files.isEmpty()) {
+                        Text("该目录没有 MIDI", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun findRepoDir(
+    dir: RepoScoreLibraryClient.RepoDir,
+    path: String
+): RepoScoreLibraryClient.RepoDir? {
+    if (path.isBlank()) return dir
+    for (child in dir.dirs) {
+        if (child.path == path) return child
+        findRepoDir(child, path)?.let { return it }
+    }
+    return null
 }

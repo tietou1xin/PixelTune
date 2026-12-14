@@ -24,22 +24,37 @@ object ScoreSearchClient {
         val candidates = MutopiaClient.expandQuery(q).ifEmpty { listOf(q) }
         val warnings = ArrayList<String>()
 
-        // 1) 用户配置了 Gitee / Git 乐谱库时优先用它（本地目录过滤，快）
+        // 1) 用户配置了 GitHub / Gitee 仓库时优先用它（本地目录过滤，快）
         if (library.enabled) {
-            for (c in candidates) {
-                try {
-                    val hits = RemoteScoreLibraryClient.search(c, library)
-                    if (hits.isNotEmpty()) {
+            if (library.repos.isNotBlank()) {
+                for (c in candidates) {
+                    val out = RepoScoreLibraryClient.search(c, library)
+                    if (out.hits.isNotEmpty()) {
                         return Result(
-                            hits = hits.take(40),
+                            hits = out.hits.take(40),
                             usedQuery = c.takeIf { it != q },
                             translated = false,
-                            warnings = warnings
+                            warnings = warnings + out.warnings
                         )
                     }
-                } catch (e: Exception) {
-                    warnings.add("乐谱库：${e.message ?: "不可用"}")
-                    break
+                    warnings.addAll(out.warnings)
+                }
+            } else if (library.catalogUrl.isNotBlank() && library.midiBaseUrl.isNotBlank()) {
+                for (c in candidates) {
+                    try {
+                        val hits = RemoteScoreLibraryClient.search(c, library)
+                        if (hits.isNotEmpty()) {
+                            return Result(
+                                hits = hits.take(40),
+                                usedQuery = c.takeIf { it != q },
+                                translated = false,
+                                warnings = warnings
+                            )
+                        }
+                    } catch (e: Exception) {
+                        warnings.add("乐谱库：${e.message ?: "不可用"}")
+                        break
+                    }
                 }
             }
         }
@@ -66,8 +81,11 @@ object ScoreSearchClient {
     }
 
     fun downloadMidi(hit: ScoreHit, library: ScoreLibraryConfig): ByteArray =
-        if (hit.source == "Mutopia") MutopiaClient.downloadMidi(hit.midiUrl)
-        else RemoteScoreLibraryClient.downloadMidi(hit, library)
+        when {
+            hit.repo.isNotBlank() -> RepoScoreLibraryClient.download(hit, library)
+            hit.source == "Mutopia" -> MutopiaClient.downloadMidi(hit.midiUrl)
+            else -> RemoteScoreLibraryClient.downloadMidi(hit, library)
+        }
 
     private fun key(hit: ScoreHit): String =
         (hit.title + "|" + hit.composer).lowercase().replace(Regex("\\s+"), " ").trim()

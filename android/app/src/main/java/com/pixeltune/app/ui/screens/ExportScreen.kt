@@ -75,7 +75,7 @@ fun ExportScreen(
 
     LaunchedEffect(conversionId) {
         entity = vm.entity(conversionId)
-        entity?.let { fileName = Exporter.suggestedName(it.title) }
+        entity?.let { fileName = Exporter.suggestedName(it.title, it.style) }
     }
 
     val createDoc = rememberLauncherForActivityResult(
@@ -168,7 +168,7 @@ fun ExportScreen(
             Spacer(Modifier.height(10.dp))
             Button(
                 onClick = {
-                    entity?.outputPath?.let { Exporter.share(context, File(it)) }
+                    entity?.let { e -> e.outputPath?.let { Exporter.share(context, File(it), Exporter.suggestedName(e.title, e.style)) } }
                 },
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 shape = RoundedCornerShape(14.dp),

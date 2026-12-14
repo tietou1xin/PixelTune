@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,11 @@ import androidx.compose.material.icons.filled.Piano
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +42,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +71,7 @@ import com.pixeltune.app.ui.theme.Violet
 import com.pixeltune.app.util.Formats
 import com.pixeltune.audio.model.ChipStyle
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     vm: MainViewModel,
@@ -73,6 +83,11 @@ fun HomeScreen(
     onImageScore: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val appVersion = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: "1.4.5"
+    }
     val history by vm.history.collectAsState()
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -190,15 +205,7 @@ fun HomeScreen(
             Spacer(Modifier.height(28.dp))
             SectionHeader("选择音源风格")
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StylePill(ChipStyle.NES_CLASSIC, vm, Modifier.weight(1f))
-                StylePill(ChipStyle.GAMEBOY, vm, Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StylePill(ChipStyle.ARCADE, vm, Modifier.weight(1f))
-                StylePill(ChipStyle.RETRO_SYNTH, vm, Modifier.weight(1f))
-            }
+            StyleDropdown(vm)
 
             Spacer(Modifier.height(28.dp))
             SectionHeader("最近的转换") {
@@ -268,63 +275,64 @@ fun HomeScreen(
             }
 
             Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Cyan)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "全程本地处理，音频不会离开你的手机",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
-            }
+            Text(
+                "PixelTune v$appVersion · 作者 ixin",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary
+            )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StylePill(style: ChipStyle, vm: MainViewModel, modifier: Modifier = Modifier) {
-    val selected = vm.params.style == style
-    val accent = when (style) {
-        ChipStyle.NES_CLASSIC -> Violet
-        ChipStyle.GAMEBOY -> Cyan
-        ChipStyle.ARCADE -> Blue
-        ChipStyle.RETRO_SYNTH -> TextSecondary
-    }
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) accent.copy(alpha = 0.14f) else Surface1)
-            .border(
-                1.dp,
-                if (selected) accent.copy(alpha = 0.6f) else Surface2,
-                RoundedCornerShape(14.dp)
-            )
-            .padding(horizontal = 12.dp, vertical = 12.dp)
-            .then(Modifier)
+private fun StyleDropdown(vm: MainViewModel) {
+    var expanded by remember { mutableStateOf(false) }
+    val current = vm.params.style
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = !expanded }
     ) {
-        Text(
-            style.label,
-            style = MaterialTheme.typography.titleSmall,
-            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-            fontSize = 13.sp
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            when (style) {
-                ChipStyle.NES_CLASSIC -> "经典红白机"
-                ChipStyle.GAMEBOY -> "清脆掌机"
-                ChipStyle.ARCADE -> "街机高能"
-                ChipStyle.RETRO_SYNTH -> "复古合成"
+        OutlinedTextField(
+            value = current.label,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("音源风格") },
+            supportingText = {
+                Text(
+                    current.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
             },
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary,
-            fontSize = 11.sp
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor()
         )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            ChipStyle.entries.forEach { style ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(style.label, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                style.description,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                    },
+                    onClick = {
+                        vm.setStyle(style)
+                        expanded = false
+                    }
+                )
+            }
+        }
     }
 }
 

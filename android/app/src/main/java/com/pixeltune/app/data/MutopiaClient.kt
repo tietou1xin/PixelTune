@@ -11,7 +11,12 @@ data class ScoreHit(
     val composer: String,
     val midiUrl: String,
     val instrumentation: String = "",
-    val source: String = "Mutopia"
+    val source: String = "Mutopia",
+    /** GitHub/Gitee 仓库定位信息，用于 CDN 失败时回退到 API 下载。 */
+    val repoHost: String = "",
+    val repo: String = "",
+    val repoPath: String = "",
+    val repoBranch: String = ""
 )
 
 /**

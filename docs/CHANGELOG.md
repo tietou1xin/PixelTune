@@ -2,6 +2,201 @@
 
 ## [Unreleased]
 
+### 2026-12-14 — v1.5.0：四种新音源 + 中文文件命名
+
+**新增音源风格**
+- `MSX`（AY-3-8910）：三方波 + 噪声，明亮紧凑。
+- `C64 SID`：脉冲/锯齿/三角 + 柔性滤波近似，厚实低音。
+- `PICO-8`：四通道脉冲/三角/噪声，短促明亮。
+- `PC-98 FM`：三路 2-op FM + 噪声，新增 FM 振荡器与金属感包络。
+- 首页音源选择改为**下拉列表**，八种风格统一展示；配置页自动列出新风格。
+
+**命名与中文**
+- 新增统一 `FileNames`：保留中文、只替换非法字符、限制长度、空白兜底。
+- 标题优先级：乐谱内部标题（MIDI meta / MusicXML work-title / 简谱 `title=`）→ 文件名 → 未命名。
+- 搜索导入不再忽略 `displayName`，中文曲名会写入记录。
+- AI 识谱页新增「曲名」输入框，用于记录与导出文件名。
+- 导出名格式：`<曲名>_<风格>_8bit.wav`（如 `茉莉花_NES_8bit.wav`）。
+- 系统分享前复制为友好文件名，不再分享 `pixeltune_<id>.wav`。
+
+**测试**
+- 引擎：八种风格两两输出不同；新增 FM 通道测试。
+- App：`FileNamesTest` 覆盖中文、非法字符、长度、扩展名。
+
+**版本**
+- `versionCode=10500`、`versionName=1.5.0`。
+
+### 2026-12-14 — v1.4.9：仓库目录浏览 + Gitee 分享链接
+
+**新增**
+- 乐谱搜索页顶部直接显示「已添加的仓库」，点开即可浏览目录：
+  - 面包屑 + 上一级，文件夹显示内含 MIDI 数量；
+  - 文件显示标题/作曲家，点击直接进入试听预览；
+  - 目录数据按仓库缓存 1 小时。
+- 新增 Gitee 预设仓库 `Rsslosc/simple-staff`（82 个 MIDI）。
+
+**修复**
+- Gitee 分享链接 `.../tree/master?svcp_stk=...` 以前会解析错分支/仓库名：
+  - 现在会先去掉 `?query` / `#fragment`，识别 `/tree/<branch>`；
+  - 也支持 `owner/repo@branch`。
+
+**测试**
+- `RepoScoreLibraryClientTest` 增加分享链接解析、目录树构建用例。
+
+**版本**
+- `versionCode=10409`、`versionName=1.4.9`。
+
+### 2026-12-14 — v1.4.8：自定义乐谱库改为 GitHub / Gitee 仓库
+
+**调整**
+- 「Gitee 乐谱库」设置改为「GitHub / Gitee 乐谱库」：
+  - 只需每行填一个仓库（`owner/repo`、仓库 URL，或 `repo@branch`），
+    不再要求 catalog.json / midi 基址 / 两个 raw 地址。
+  - 自动扫描仓库内 `.mid/.midi`，有 `catalog.json` 时读取标题、作曲家、许可证；
+    许可证非 PD/CC0 的条目会被跳过。
+  - 下载优先走 CDN/raw（GitHub 用 jsDelivr，Gitee 用 raw）；GitHub 失败时回退
+    `api.github.com/contents`（base64），避免 CDN 被墙时完全不可用。
+- 内置三个可直接使用的仓库：
+  - `Defiance99/midi-catalog`（Mutopia 镜像，1873 个 MIDI，带 catalog）
+  - `tactilegalactic/public-domain-midi`（1014 个 PD MIDI）
+  - `sudara/bach`（135 个 Bach MIDI）
+- 默认启用该来源；失败会显示警告并回退 Mutopia。
+
+**新增测试**
+- `RepoScoreLibraryClientTest`：仓库解析、URL/分支、两种 catalog 格式、标题清洗。
+
+**版本**
+- `versionCode=10408`、`versionName=1.4.8`。
+
+### 2026-12-14 — v1.4.7：推理档位、tokens 计数、API 预设、体验修正
+
+**调整**
+- 默认推理强度改为 `low`，设置页标注「不建议选高推理强度」（高档会让识谱耗时过长、挤占输出预算）。
+- 「模型思考」计数从字符数改为 **tokens**：流式阶段用估算，收到 `usage` 后显示准确思考 tokens。
+  - 请求加入 `stream_options.include_usage`；不支持该参数的服务会自动去掉重试。
+- 作者名统一为 **ixin**；首页底部显示 `PixelTune v<versionName> · 作者 ixin`。
+- 删除首页「全程本地处理，音频不会离开你的手机」文案（识谱是可选联网功能，原表述不准确）。
+
+**新增**
+- 视觉模型设置页增加快速预设：Magpie、**DeepSeek 官方 API**、OpenAI。
+  - DeepSeek 预设：`https://api.deepseek.com/v1/chat/completions`，模型 `deepseek-chat`；
+    是否支持图片取决于官方模型，可用「拉取模型清单」确认。
+
+**修复**
+- 从搜索预览点「用这个乐谱」后，导入页会短暂闪「选择一份乐谱」：新增 `scoreLoading` 加载态。
+- 不支持 `reasoning` / `stream_options` / `stream` 的 OpenAI 兼容服务：自动逐项去掉可选参数重试。
+
+**版本**
+- `versionCode=10407`、`versionName=1.4.7`。
+
+### 2026-12-14 — v1.4.6：风格可选、搜索预览、版本与作者
+
+**修复**
+- 首页四种音源风格不可点击：`StylePill` 缺少 `clickable`，现已接上 `vm.setStyle`，
+  选择后会持久化并用于后续转换。
+
+**新增**
+- 首页底部显示 `PixelTune v<versionName> · 作者 ixin`。
+- 乐谱搜索改为「先预览、再使用」：
+  - 点击结果先下载 MIDI 并解析，显示 BPM / 轨数 / 音符数；
+  - 渲染前约 12 秒的钢琴参考音轨，可直接试听确认曲目；
+  - 确认后点「用这个乐谱」进入导入流程，复用已下载文件，不重复下载。
+
+**版本**
+- `versionCode=10406`、`versionName=1.4.6`。
+
+### 2026-12-14 — v1.4.5：思考字数、乐谱预览、四种音源、息屏保活
+
+**修复**
+- 思考字数到 2000 后不再增长：显示改用独立的总字数计数，跑马灯只保留尾部文本。
+- 识谱/修正期间息屏导致连接中断：新增前台保活服务 `AiKeepAliveService`
+  （`dataSync` + 部分唤醒锁 + Wi-Fi 锁），识谱结束自动停止；息屏解锁后请求继续。
+
+**新增**
+- 「乐谱预览」：把简谱文本按小节排版——八度点、减时线、附点、延长线、小节线、
+  和弦组都按谱面绘制，FlowRow 按小节换行；文本编辑器仍可改。
+- 四种音源真正拉开差异：
+  - NES Classic：2A03 非线性混音、双脉冲 + 三角波。
+  - Game Boy：4-bit 波表贝斯、线性混音、较暗低通、GB 鼓组。
+  - Arcade：三脉冲（pulse3 高八度装饰层）、明亮混音、脉冲失谐、更硬鼓。
+  - Retro Synth：锯齿波贝斯、温暖低通、长释放、失谐合唱。
+- 新增 `SynthProfile`（混音模式/波表/低通/增益/失谐），由 `ChipStyle` 映射。
+
+**测试**
+- 引擎：四种风格两两输出不同；GB/Retro 使用 `wave` 贝斯，Arcade 使用 `pulse3`。
+- App：`JianpuNotationTest` 覆盖调号/小节、八度/减时/附点/变音、粘连延音、和弦组。
+
+**版本**
+- `versionCode=10405`、`versionName=1.4.5`。
+
+### 2026-12-13 — v1.4.4：流式思考跑马灯、无限输出、按意见修正
+
+**新增**
+- 识谱改为 **SSE 流式**：模型 `reasoning_content` 实时回传，AI 识谱页用跑马灯展示“模型思考（实时）”；
+  正文流完后再写入校对编辑器。
+- 「结果不对？直接告诉模型怎么改」：填一句修改意见 → 重新带图片 + 当前简谱 + 意见请求修正，
+  结果写回编辑器，仍可继续人工校对。
+- 空正文时错误提示附带模型最后的思考片段，便于判断是读错还是没输出。
+
+**调整**
+- 默认 **不再发送 `max_tokens`**（0 = 不限制，由服务端决定），与直接聊天一致；设置页仍可手填。
+- 推理强度默认留空（不干预）。
+- 读超时 10 分钟；网络中断 / 推理溢出自动重试一次。
+
+**验证**
+- 网关 SSE 握手：`delta.reasoning_content` 与 `delta.content` 均按预期逐块返回（curl 实测）。
+- `AiScoreClientTest`：payload 不再带 max_tokens、默认不限、模型清单解析等，全部通过（引擎 29 + App 26）。
+
+**版本**
+- `versionCode=10404`、`versionName=1.4.4`。
+
+### 2026-12-13 — v1.4.3：视觉模型设置页（拉取模型清单）+ 识谱超时/空回复修正
+
+**新增**
+- 独立的「视觉模型设置」页（AI 识谱右上角齿轮进入）：
+  - 填地址 / 密钥后「拉取模型清单」，直接读取服务端 `/v1/models`；
+  - 展示每个模型是否支持图片、是否推理、可选推理档位，点选即切换；
+  - 推理强度（默认 / 最少 / 低 / 高）与「最大输出 tokens」可调。
+- `AiScoreClient.listModels` / `parseModels`；兼容 OpenAI `data[]` 与 Ollama `models[]`。
+
+**修复**
+- 识谱超时 / “empty reply”：原因是 `max_tokens=12000` 被 DeepSeek V4.1 Flash 的思考 token 吃光，
+  且客户端 150s 读超时先到。现在与直接对话一致：
+  - 整张图一次请求（不切段），图片长边只压到 1600px；
+  - 默认 `max_tokens=64000`，默认**不指定** reasoning（不再强行 minimal）；
+  - 读超时 600s；推理溢出或网络中断自动重试一次（预算最高 200000）。
+- 模型清单页可显式选择 `opencode-go/deepseek-v4.1-flash` 等直连 ID，绕开 `group/auto` 路由。
+
+**测试**
+- `AiScoreClientTest` 新增模型清单解析、URL 推导、reasoning 参数用例；
+  单测全绿（引擎 29 + App 25，共 54）。
+- 真机：模型清单拉取 123 个、图片筛选 94 个；单行简谱端到端识别成功。
+
+**版本**
+- `versionCode=10403`、`versionName=1.4.3`。
+
+### 2026-12-13 — v1.4.2：推理模型识谱空回复修复
+
+**修复**
+- 图片识谱在推理模型（如 DeepSeek V4）上报 “an empty reply / WorkBuddy”：
+  `max_tokens` 固定 4000，全部被思考 token 吃掉，`content` 为空。现在：
+  - 默认输出预算 4000 → **12000**，可在「视觉模型设置」里调整（512–64000）。
+  - 正文为空且被长度截断、或只返回 `reasoning_content` 时，**自动加倍预算（≥16000）重试一次**。
+  - 网关在 HTTP 200 响应里返回的 `error`、截断、空正文都转成中文可操作提示，不再原样显示英文报错。
+  - 读超时 90s → 150s（推理模型首字节慢）。
+- 局域网 HTTP 视觉模型需要明文流量：`AndroidManifest` 补 `usesCleartextTraffic="true"`
+  （否则 Android 9+ 会直接拒绝 Magpie / Ollama / LM Studio 的 `http://` 请求）。
+
+**测试**
+- `AiScoreClientTest` 新增 5 项：推理空回复形状、正常正文解析、HTTP 200 内 `error`、payload 字段、默认预算下限。
+- 真实 Magpie 网关端到端：2 行简谱图片在 `max_tokens=12000` 下 26s 返回
+  `key=C ...`（reasoning 2070 / 总 2119 tokens，`finish_reason=stop`）。
+- `./tools/gradle.sh test`：49 个单测全绿（引擎 29 + App 20）；
+  `assembleDebug` / `assembleRelease` 成功；产物 `dist/PixelTune-1.4.2-{debug,release}.apk`。
+
+**版本**
+- `versionCode=10402`、`versionName=1.4.2`。
+
 ### 2026-12-13 — v1.4.1：真机验证与「原曲」播放修复
 
 **修复**

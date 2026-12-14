@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.pixeltune.app.util.FileNames
+import com.pixeltune.app.util.styleShortName
 import java.io.File
 
 object Exporter {
@@ -16,20 +18,22 @@ object Exporter {
         Unit
     }
 
-    fun share(context: Context, file: File, mime: String = "audio/wav") {
+    fun share(context: Context, file: File, displayName: String = file.name) {
+        // 分享前复制成友好文件名：内部文件名是 pixeltune_<id>.wav，不能直接给用户看。
+        val dir = File(context.cacheDir, "share").apply { mkdirs() }
+        val out = File(dir, FileNames.withWav(displayName))
+        file.copyTo(out, overwrite = true)
         val uri = FileProvider.getUriForFile(
-            context, "${context.packageName}.fileprovider", file
+            context, "${context.packageName}.fileprovider", out
         )
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = mime
+            type = "audio/wav"
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(intent, "分享 8-bit 音频"))
     }
 
-    fun suggestedName(title: String): String {
-        val safe = title.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "pixeltune" }
-        return "${safe}_8bit.wav"
-    }
+    fun suggestedName(title: String, style: String? = null): String =
+        FileNames.exportName(title, style?.let(::styleShortName).orEmpty())
 }

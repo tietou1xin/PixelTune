@@ -269,3 +269,18 @@ v1.3.1 曾用 Tesseract 对真实简谱图验证“普通 OCR + 清洗”链路�
 | 「原曲」参考轨播放 | 成功（AudioTrack started；38.4s；mean -12.4dB / max -1.0dB） |
 | 8-bit 播放与 A/B 切换 | 成功（进度/波形随源切换） |
 | 发现并修复 | `keyLabel` 被调性覆盖导致原曲误加载 `.mid`，已改为源文件后缀判定 |
+
+### 9.8 视觉模型识谱：推理模型空回复（v1.4.2，Magpie 网关实测）
+
+现象：`max_tokens=4000` 时推理模型把预算全部用于思考，`content=""`，网关报
+“an empty reply … the whole output spent on reasoning”。
+
+| 检查 | 结果 |
+| --- | --- |
+| 2 行简谱图（800×520）`max_tokens=12000` | 26s 返回 `key=C`、`1 2 3 4 | ...`，`finish_reason=stop` |
+| reasoning / 总输出 tokens | 2070 / 2119（预算充足，正文完整） |
+| `reasoning_effort=minimal` | 视觉请求未减少思考（1944→1954），因此不用它兜底 |
+| `max_tokens=16000` / `24000` 网关接受 | 通过（自动重试预算可用） |
+| 单测：推理空回复形状 / 正文解析 / HTTP 200 内 error / payload / 默认预算 | 5/5 通过 |
+
+注：真实手机端仍需用户重装 v1.4.2 后在「AI 图片识谱」页复测一次长谱面图片。

@@ -2,5 +2,6 @@
 <paths>
     <files-path name="exports" path="exports/" />
     <files-path name="inbox" path="inbox/" />
+    <files-path name="previews" path="previews/" />
     <cache-path name="cache" path="." />
 </paths>

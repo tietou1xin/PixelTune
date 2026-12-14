@@ -1,5 +1,6 @@
 package com.pixeltune.app
 
+import com.pixeltune.app.data.AiConfig
 import com.pixeltune.app.data.AiScoreClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,5 +42,130 @@ class AiScoreClientTest {
         assertEquals("image/png", AiScoreClient.mimeOf(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0, 0, 0, 0, 0, 0, 0, 0)))
         assertEquals("image/jpeg", AiScoreClient.mimeOf(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0, 0)))
         assertEquals("image/jpeg", AiScoreClient.mimeOf(byteArrayOf(1, 2, 3)))
+    }
+
+    @Test
+    fun `detects reasoning-only truncated reply`() {
+        // Magpie 网关在推理吃掉全部预算时的真实形状
+        val body = """
+            {"choices":[{"finish_reason":"length","message":{
+              "content":"","reasoning_content":"先看第一小节……再数下划线……"}}],
+             "usage":{"completion_tokens":4000}}
+        """.trimIndent()
+        val r = AiScoreClient.parseReply(body)
+        assertEquals("", r.content)
+        assertTrue(r.truncated)
+        assertTrue(r.reasoned)
+    }
+
+    @Test
+    fun `reads normal content and finish reason`() {
+        val body = """
+            {"choices":[{"finish_reason":"stop","message":{"content":"key=C\n1 2 3 |"}}]}
+        """.trimIndent()
+        val r = AiScoreClient.parseReply(body)
+        assertEquals("key=C\n1 2 3 |", r.content)
+        assertTrue(!r.truncated)
+        assertTrue(!r.reasoned)
+    }
+
+    @Test
+    fun `surfaces gateway error inside http 200`() {
+        val body = """{"error":{"message":"no API key was sent"}}"""
+        val ex = runCatching { AiScoreClient.parseReply(body) }.exceptionOrNull()
+        assertTrue(ex is AiScoreClient.AiException)
+        assertTrue(ex?.message.orEmpty().contains("no API key"))
+    }
+
+    @Test
+    fun `payload carries model max tokens and image part`() {
+        val cfg = AiConfig(model = "group/auto-deepseek-v4-1-flash", apiKey = "k",
+            maxTokens = 12000, reasoningEffort = "")
+        val user = org.json.JSONArray().put(
+            org.json.JSONObject().put("type", "text").put("text", "识别这张简谱图片")
+        )
+        val p = AiScoreClient.buildPayload(cfg, "sys", user, cfg.maxTokens)
+        assertEquals("group/auto-deepseek-v4-1-flash", p.getString("model"))
+        assertEquals(12000, p.getInt("max_tokens"))
+        assertTrue(!p.has("reasoning"))
+        assertEquals(2, p.getJSONArray("messages").length())
+        assertEquals("system", p.getJSONArray("messages").getJSONObject(0).getString("role"))
+    }
+
+    @Test
+    fun `payload includes reasoning effort when configured`() {
+        val cfg = AiConfig(apiKey = "k", reasoningEffort = "low")
+        val p = AiScoreClient.buildPayload(cfg, "sys", "1 2 3", 8000)
+        assertEquals("low", p.getJSONObject("reasoning").getString("effort"))
+    }
+
+    @Test
+    fun `payload omits reasoning when effort is blank`() {
+        val cfg = AiConfig(apiKey = "k", reasoningEffort = "")
+        val p = AiScoreClient.buildPayload(cfg, "sys", "1 2 3", 8000)
+        assertTrue(!p.has("reasoning"))
+    }
+
+    @Test
+    fun `models url derivation`() {
+        assertEquals(
+            "http://h:1/v1/models",
+            AiScoreClient.modelsUrl("http://h:1/v1/chat/completions")
+        )
+        assertEquals("http://h:1/v1/models", AiScoreClient.modelsUrl("http://h:1/v1/"))
+        assertEquals("http://h:1/v1/models", AiScoreClient.modelsUrl("http://h:1/v1/models"))
+        assertEquals("http://h:1/models", AiScoreClient.modelsUrl("http://h:1"))
+    }
+
+    @Test
+    fun `parses vision and reasoning metadata from model list`() {
+        val body = """
+            {"data":[
+              {"id":"group/auto-deepseek-v4-1-flash","display_name":"DeepSeek V4.1 Flash",
+               "modalities":{"input":["text","image"],"output":["text"]},"reasoning":true,
+               "max_output_tokens":384000,
+               "supported_reasoning_levels":[{"effort":"low"},{"effort":"high"},{"effort":"max"}]},
+              {"id":"text-only","modalities":{"input":["text"]},"reasoning":false}
+            ]}
+        """.trimIndent()
+        val models = AiScoreClient.parseModels(body)
+        assertEquals(2, models.size)
+        assertEquals(true, models[0].image)
+        assertEquals(true, models[0].reasoning)
+        assertEquals(listOf("low", "high", "max"), models[0].reasoningLevels)
+        assertEquals(384000, models[0].maxOutputTokens)
+        assertEquals(false, models[1].image)
+        assertEquals("text-only", models[1].displayName)
+    }
+
+    @Test
+    fun `parses ollama style models array`() {
+        val models = AiScoreClient.parseModels("""{"models":[{"name":"qwen2.5vl:7b"}]}""")
+        assertEquals(1, models.size)
+        assertEquals("qwen2.5vl:7b", models[0].id)
+    }
+
+    @Test
+    fun `payload omits max tokens when unlimited`() {
+        val cfg = AiConfig(apiKey = "k")
+        val p = AiScoreClient.buildPayload(cfg, "sys", "1 2 3", cfg.maxTokens)
+        assertTrue(!p.has("max_tokens"))
+    }
+
+    @Test
+    fun `default is unlimited to match normal chat`() {
+        assertEquals(0, AiConfig.DEFAULT_MAX_TOKENS)
+    }
+
+    @Test
+    fun `default reasoning is low`() {
+        assertEquals("low", AiConfig.DEFAULT_REASONING)
+    }
+
+    @Test
+    fun `estimates tokens for chinese and latin text`() {
+        assertEquals(0, AiScoreClient.estimateTokens(""))
+        assertEquals(4, AiScoreClient.estimateTokens("简谱识别"))
+        assertTrue(AiScoreClient.estimateTokens("hello world") in 2..4)
     }
 }

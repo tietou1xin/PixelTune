@@ -26,6 +26,7 @@ object Routes {
     const val SCORE_IMPORT = "score_import"
     const val SCORE_SEARCH = "score_search"
     const val IMAGE_SCORE = "image_score"
+    const val AI_SETTINGS = "ai_settings"
     const val CONFIGURE = "configure"
     const val PROGRESS = "progress"
     const val PREVIEW = "preview/{id}"
@@ -85,6 +86,14 @@ fun AppNav(vm: MainViewModel, startUri: Uri? = null) {
             com.pixeltune.app.ui.screens.ImageScoreScreen(
                 vm = vm,
                 onImported = { nav.navigate(Routes.SCORE_IMPORT) },
+                onOpenAiSettings = { nav.navigate(Routes.AI_SETTINGS) },
+                onBack = { nav.popBackStack() }
+            )
+        }
+
+        composable(Routes.AI_SETTINGS) {
+            com.pixeltune.app.ui.screens.AiSettingsScreen(
+                vm = vm,
                 onBack = { nav.popBackStack() }
             )
         }

@@ -1,8 +1,11 @@
 package com.pixeltune.app.data
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -16,93 +19,218 @@ import java.net.URL
  * 注意：
  * * 该功能会把图片上传到第三方服务，默认关闭，必须由用户显式开启并确认。
  * * 模型可能读错（尤其是八度点、时值线），结果一律进入“校对”编辑器，不直接转换。
+ *
+ * v1.4.4：
+ * * 默认不再限制 `max_tokens`（与直接聊天一致，由服务端决定上限）；
+ * * 流式读取 SSE，把模型思考实时回传给界面（跑马灯）；
+ * * 支持“按用户指出的问题修正”：重新带上图片 + 当前文本 + 修正要求。
  */
 object AiScoreClient {
 
     class AiException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-    private const val PROMPT = """
-你是一个简谱（数字谱）识别器。请把图片中的简谱转换成纯文本简谱，规则：
-- 音级用 1 2 3 4 5 6 7，休止用 0；
-- 数字上方的点表示高八度，用 ' 表示；下方的点表示低八度，用 , 表示（可重复）；
-- 数字下方的横线表示减时：一条 _ 表示八分音符，两条 __ 表示十六分音符；
-- 数字后加 - 表示延长一拍，加 . 表示附点；
-- 小节线用 |；反复记号请展开成实际演奏顺序，不要输出 :||；
-- 不要输出歌词、歌名、作者、速度术语或任何解释；
-- 如果图上有调性和速度（例如 1=#G、♩=88），在开头写成两行：key=G# 与 bpm=88；
-- 只输出简谱文本本身，不要 Markdown 代码块；
-- 看不清的音请按最接近的音输出，宁可留空也不要凭感觉补旋律。
+    private const val RETRY_HINT = """
+注意：上一次回答把输出预算全花在思考上、最终被截断，没有留下简谱正文。
+这一次请直接给出最终简谱文本，不要复述分析过程，也不要逐句解释。
 """
 
-    fun recognize(imageBytes: ByteArray, mime: String, cfg: AiConfig): String {
+    private const val PROMPT = """
+把图片里的简谱转成纯文本简谱：
+- 1-7 是音级，0 是休止；' 表示高八度，, 表示低八度（可重复）；
+- _ 表示减时（一条八分音符，两条十六分音符），- 表示延长一拍，. 表示附点；
+- 小节线用 |；反复记号展开写，不要输出 :||；
+- 图上有调号或速度，就先写两行 key=xx 与 bpm=xx；
+- 只输出简谱，不要歌词、解释或 Markdown；看不清的音按最接近的写，不要补旋律。
+"""
+
+    private const val REVISE_PROMPT = """
+你是简谱校对助手。图片是原始简谱，用户会给出当前识别结果和需要修正的地方。
+请按用户指出的问题修正，输出修正后的完整简谱：
+- 1-7 是音级，0 是休止；' 高八度，, 低八度；_ 减时，- 延长一拍，. 附点；| 小节线；
+- 以图片为准，不要凭感觉补旋律；用户没提到的地方保持原样；
+- 只输出完整简谱文本，不要解释、不要分点说明、不要 Markdown。
+"""
+
+    /** 模型返回的正文与结束原因。 */
+    internal data class Reply(
+        val content: String,
+        val finish: String,
+        val reasoning: String,
+        val reasoningTokens: Int = 0,
+        val completionTokens: Int = 0
+    ) {
+        val truncated: Boolean get() = finish == "length"
+        val reasoned: Boolean get() = reasoning.isNotBlank()
+    }
+
+    // ---------------- 识谱 / 修正 ----------------
+
+    /**
+     * 识别图片简谱。整张图一次请求（与直接贴图一致），只把长边压到 1600px。
+     * [onProgress] 会带着累计的思考文本和正文文本回调，用于界面实时展示。
+     */
+    fun recognize(
+        imageBytes: ByteArray,
+        mime: String,
+        cfg: AiConfig,
+        onProgress: (reasoning: String, content: String, reasoningTokens: Int, completionTokens: Int) -> Unit =
+        { _, _, _, _ -> }
+    ): String {
         if (!cfg.enabled) throw AiException("未配置大模型密钥")
-        val b64 = Base64.encodeToString(imageBytes, Base64.NO_WRAP)
-        val payload = JSONObject().apply {
-            put("model", cfg.model)
-            put(
-                "messages", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("role", "system")
-                        put("content", PROMPT.trim())
-                    })
-                    put(JSONObject().apply {
-                        put("role", "user")
-                        put(
-                            "content", JSONArray().apply {
-                                put(JSONObject().apply {
-                                    put("type", "text")
-                                    put("text", "识别这张简谱图片，输出简谱文本。")
-                                })
-                                put(JSONObject().apply {
-                                    put("type", "image_url")
-                                    put("image_url", JSONObject().put("url", "data:$mime;base64,$b64"))
-                                })
-                            }
-                        )
-                    })
-                }
-            )
-            put("temperature", 0)
-            put("max_tokens", 4000)
-        }
+        val jpeg = prepareJpeg(imageBytes) ?: imageBytes
+        val actualMime = if (jpeg === imageBytes) mime else "image/jpeg"
+        val userContent = imageContent(
+            jpeg,
+            actualMime,
+            "识别这张简谱图片，输出简谱文本。"
+        )
+        val reply = execute(cfg, PROMPT, null, userContent, onProgress)
+        return cleanWithFallback(reply.content)
+    }
 
-        val conn = URL(cfg.baseUrl).openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.connectTimeout = 15000
-        conn.readTimeout = 90000
-        conn.doOutput = true
-        conn.setRequestProperty("Content-Type", "application/json")
-        if (cfg.apiKey.isNotBlank()) {
-            conn.setRequestProperty("Authorization", "Bearer ${cfg.apiKey}")
+    /**
+     * 按用户补充的要求修正当前简谱（图片 + 当前文本 + 修正说明一起发送）。
+     */
+    fun revise(
+        imageBytes: ByteArray,
+        mime: String,
+        current: String,
+        instruction: String,
+        cfg: AiConfig,
+        onProgress: (reasoning: String, content: String, reasoningTokens: Int, completionTokens: Int) -> Unit =
+        { _, _, _, _ -> }
+    ): String {
+        if (!cfg.enabled) throw AiException("未配置大模型密钥")
+        if (instruction.isBlank()) throw AiException("请先说明哪里不对")
+        val jpeg = prepareJpeg(imageBytes) ?: imageBytes
+        val actualMime = if (jpeg === imageBytes) mime else "image/jpeg"
+        val text = buildString {
+            if (current.isNotBlank()) {
+                append("当前识别结果：\n").append(current.trim()).append("\n\n")
+            }
+            append("用户指出的问题：\n").append(instruction.trim())
         }
+        val userContent = imageContent(jpeg, actualMime, text)
+        val reply = execute(cfg, REVISE_PROMPT, null, userContent, onProgress)
+        return cleanWithFallback(reply.content)
+    }
 
+    private fun prepareJpeg(imageBytes: ByteArray): ByteArray? {
+        val src = runCatching {
+            BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
+        }.getOrNull() ?: return null
         try {
-            conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
-            val code = conn.responseCode
-            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-            if (code !in 200..299) {
-                val brief = runCatching {
-                    JSONObject(body).optJSONObject("error")?.optString("message")
-                }.getOrNull()
-                throw AiException(brief?.takeIf { it.isNotBlank() } ?: "请求失败：HTTP $code")
+            val bmp = normalizeSize(src)
+            try {
+                return jpegOf(bmp)
+            } finally {
+                bmp.recycle()
             }
-            val content = runCatching {
-                JSONObject(body)
-                    .getJSONArray("choices").getJSONObject(0)
-                    .getJSONObject("message").getString("content")
-            }.getOrElse { throw AiException("返回格式异常") }
-            if (content.isBlank()) {
-                throw AiException("模型没有返回内容：请确认该模型支持图片输入")
-            }
-            return clean(content)
-        } catch (e: AiException) {
-            throw e
-        } catch (e: IOException) {
-            throw AiException("无法连接大模型服务：${e.message}", e)
         } finally {
-            conn.disconnect()
+            if (!src.isRecycled) src.recycle()
         }
+    }
+
+    private fun normalizeSize(src: Bitmap): Bitmap {
+        val maxSide = maxOf(src.width, src.height)
+        if (maxSide <= 1600) return src
+        val scale = 1600f / maxSide
+        val w = (src.width * scale).toInt().coerceAtLeast(1)
+        val h = (src.height * scale).toInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(src, w, h, true)
+        if (scaled !== src) src.recycle()
+        return scaled
+    }
+
+    private fun jpegOf(bmp: Bitmap, quality: Int = 90): ByteArray {
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, quality, out)
+        return out.toByteArray()
+    }
+
+    private fun imageContent(bytes: ByteArray, mime: String, text: String): JSONArray {
+        val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+        return JSONArray().apply {
+            put(JSONObject().apply {
+                put("type", "text")
+                put("text", text)
+            })
+            put(JSONObject().apply {
+                put("type", "image_url")
+                put("image_url", JSONObject().put("url", "data:$mime;base64,$b64"))
+            })
+        }
+    }
+
+    /**
+     * 带一次自动重试的请求：推理溢出或网络中断时重试。
+     * `maxTokens = 0` 表示不发送 `max_tokens`，让服务端按默认上限处理。
+     */
+    private fun execute(
+        cfg: AiConfig,
+        systemBase: String,
+        hint: String?,
+        userContent: JSONArray,
+        onProgress: (reasoning: String, content: String, reasoningTokens: Int, completionTokens: Int) -> Unit
+    ): Reply {
+        var first: Reply? = null
+        for (attempt in 0..1) {
+            val payload = buildPayload(
+                cfg,
+                systemPrompt(attempt > 0, systemBase, hint),
+                userContent,
+                cfg.maxTokens
+            )
+            payload.put("stream", true)
+            payload.put("stream_options", JSONObject().put("include_usage", true))
+            val reply = try {
+                streamCallCompat(
+                    cfg, payload,
+                    if (attempt == 0) onProgress else { _, _, _, _ -> }
+                )
+            } catch (e: AiException) {
+                if (attempt == 0 && (isReasoningOverflow(e.message) || isTransient(e.message))) continue
+                throw e
+            }
+            if (reply.content.isNotBlank()) return reply
+            if (attempt == 0) {
+                first = reply
+                continue
+            }
+            throw AiException(describeEmpty(first ?: reply, reply))
+        }
+        throw AiException("模型没有输出简谱，请重试或换用其它视觉模型。")
+    }
+
+    private fun isReasoningOverflow(message: String?): Boolean {
+        val m = message?.lowercase().orEmpty()
+        return "reasoning" in m || "empty reply" in m || "spent on" in m || "思考" in m
+    }
+
+    /** 网关/网络临时故障：超时、连接被中断、连接重置。 */
+    private fun isTransient(message: String?): Boolean {
+        val m = message?.lowercase().orEmpty()
+        return "timeout" in m || "超时" in m || "abort" in m || "reset" in m ||
+            "broken pipe" in m || "eof" in m || "closed" in m || "unable to connect" in m
+    }
+
+    private fun describeEmpty(first: Reply, second: Reply): String {
+        val last = second
+        val tail = last.reasoning.takeLast(400)
+        val detail = when {
+            last.truncated -> "输出被长度上限截断（finish_reason=length）。"
+            last.reasoned -> "模型只思考、没有给出简谱正文。"
+            else -> "模型返回了空正文（finish_reason=${last.finish.ifBlank { "未知" }}）。"
+        }
+        val hint = if (tail.isNotBlank()) "\n模型最后的思考：…${tail.takeLast(120)}" else ""
+        return "$detail\n可以在「视觉模型设置」里调高输出上限，或让模型换一种推理档位后重试。$hint"
+    }
+
+    // ---------------- 文本清洗 ----------------
+
+    private fun cleanWithFallback(raw: String): String {
+        val cleaned = clean(raw)
+        return if (cleaned.isBlank() && raw.isNotBlank()) raw.trim() else cleaned
     }
 
     /** 去掉代码块围栏与解释性文字，只保留简谱行。 */
@@ -135,54 +263,387 @@ object AiScoreClient {
     /** 让大模型整理/纠错简谱文本（不上传图片）。 */
     fun refine(text: String, cfg: AiConfig): String {
         if (!cfg.enabled) throw AiException("未配置大模型密钥")
-        val payload = JSONObject().apply {
-            put("model", cfg.model)
-            put(
-                "messages", JSONArray().apply {
-                    put(JSONObject().put("role", "system").put("content", REFINE_PROMPT.trim()))
-                    put(JSONObject().put("role", "user").put("content", text))
-                }
-            )
-            put("temperature", 0)
-            put("max_tokens", 4000)
+        val payloadBuilder = { retry: Boolean ->
+            buildPayload(cfg, systemPrompt(retry, REFINE_PROMPT), text, cfg.maxTokens)
         }
-        val body = post(cfg, payload)
-        val content = runCatching {
-            JSONObject(body).getJSONArray("choices").getJSONObject(0)
-                .getJSONObject("message").getString("content")
-        }.getOrElse { throw AiException("返回格式异常") }
-        return clean(content)
+        val first = call(cfg, payloadBuilder(false))
+        first.content.takeIf { it.isNotBlank() }?.let { return cleanWithFallback(it) }
+        if (first.truncated || first.reasoned) {
+            val second = call(cfg, payloadBuilder(true))
+            second.content.takeIf { it.isNotBlank() }?.let { return cleanWithFallback(it) }
+            throw AiException(describeEmpty(first, second))
+        }
+        throw AiException(describeEmpty(first, first))
     }
 
-    private fun post(cfg: AiConfig, payload: JSONObject): String {
+    private fun systemPrompt(
+        retry: Boolean,
+        base: String = PROMPT,
+        hint: String? = null
+    ): String {
+        var text = base.trim()
+        if (!hint.isNullOrBlank()) text += "\n" + hint.trim()
+        if (retry) text += "\n" + RETRY_HINT.trim()
+        return text
+    }
+
+    internal fun buildPayload(
+        cfg: AiConfig,
+        system: String,
+        userContent: Any,
+        maxTokens: Int
+    ): JSONObject = JSONObject().apply {
+        put("model", cfg.model)
+        put(
+            "messages", JSONArray().apply {
+                put(JSONObject().apply {
+                    put("role", "system")
+                    put("content", system)
+                })
+                put(JSONObject().apply {
+                    put("role", "user")
+                    put("content", userContent)
+                })
+            }
+        )
+        put("temperature", 0)
+        // 0 表示不限制：交给服务端默认上限，和直接聊天一致。
+        if (maxTokens > 0) put("max_tokens", maxTokens)
+        if (cfg.reasoningEffort.isNotBlank()) {
+            put("reasoning", JSONObject().put("effort", cfg.reasoningEffort))
+        }
+    }
+
+    /** 解析非流式响应体。 */
+    internal fun parseReply(body: String): Reply {
+        val root = runCatching { JSONObject(body) }.getOrElse { throw AiException("返回格式异常") }
+        root.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }?.let {
+            throw AiException(it)
+        }
+        val choice = root.optJSONArray("choices")?.optJSONObject(0)
+            ?: throw AiException("返回格式异常：缺少 choices")
+        val message = choice.optJSONObject("message")
+            ?: throw AiException("返回格式异常：缺少 message")
+        val content = messageText(message).trim()
+        val reasoning = messageText(message, "reasoning_content")
+            .ifBlank { messageText(message, "reasoning") }
+            .trim()
+        val usage = root.optJSONObject("usage")
+        val completion = usage?.optInt("completion_tokens") ?: 0
+        val reasonTokens = usage?.optJSONObject("completion_tokens_details")
+            ?.optInt("reasoning_tokens")
+            ?: usage?.optInt("reasoning_tokens")
+            ?: 0
+        return Reply(
+            content = content,
+            finish = choice.optString("finish_reason"),
+            reasoning = reasoning,
+            reasoningTokens = if (reasonTokens > 0) reasonTokens else estimateTokens(reasoning),
+            completionTokens = if (completion > 0) completion else estimateTokens(content)
+        )
+    }
+
+    /**
+     * 粗略 token 估算：CJK 字符约 1 token/字，其余按 4 字符 1 token。
+     * 仅用于流式过程中 `usage` 还没到达时的显示。
+     */
+    internal fun estimateTokens(text: CharSequence): Int {
+        if (text.isEmpty()) return 0
+        var cjk = 0
+        var other = 0
+        for (ch in text) {
+            if (ch.code in 0x4E00..0x9FFF || ch.code in 0x3400..0x4DBF ||
+                ch.code in 0x3000..0x303F || ch.code in 0xFF00..0xFFEF
+            ) {
+                cjk++
+            } else {
+                other++
+            }
+        }
+        return cjk + (other + 3) / 4
+    }
+
+    private fun messageText(obj: JSONObject?, key: String = "content"): String {
+        if (obj == null) return ""
+        return when (val v = obj.opt(key)) {
+            is String -> v
+            is JSONArray -> buildString {
+                for (i in 0 until v.length()) {
+                    v.optJSONObject(i)?.optString("text")?.let(::append)
+                }
+            }
+            else -> ""
+        }
+    }
+
+    // ---------------- 模型清单 ----------------
+
+    data class AiModel(
+        val id: String,
+        val displayName: String = id,
+        val image: Boolean = false,
+        val reasoning: Boolean = false,
+        val reasoningLevels: List<String> = emptyList(),
+        val maxOutputTokens: Int? = null
+    )
+
+    fun modelsUrl(baseUrl: String): String {
+        val b = baseUrl.trim().trimEnd('/')
+        return when {
+            b.endsWith("/models") -> b
+            b.endsWith("/chat/completions") -> b.removeSuffix("/chat/completions") + "/models"
+            b.endsWith("/completions") -> b.removeSuffix("/completions") + "/models"
+            else -> "$b/models"
+        }
+    }
+
+    fun listModels(cfg: AiConfig): List<AiModel> {
+        if (!cfg.enabled) throw AiException("未配置大模型密钥")
+        val (code, body) = get(modelsUrl(cfg.baseUrl), cfg)
+        if (code !in 200..299) throw httpError(code, body)
+        return parseModels(body)
+    }
+
+    internal fun parseModels(body: String): List<AiModel> {
+        val root = runCatching { JSONObject(body) }.getOrElse { throw AiException("模型列表格式异常") }
+        root.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }?.let {
+            throw AiException(it)
+        }
+        val arr = root.optJSONArray("data") ?: root.optJSONArray("models")
+            ?: throw AiException("模型列表格式异常：缺少 data")
+        val out = ArrayList<AiModel>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id").ifBlank { o.optString("name") }
+            if (id.isBlank()) continue
+            val inputs = o.optJSONObject("modalities")?.optJSONArray("input")
+            val image = inputs != null && (0 until inputs.length()).any { inputs.optString(it) == "image" }
+            val levels = o.optJSONArray("supported_reasoning_levels")?.let { a ->
+                (0 until a.length()).mapNotNull {
+                    a.optJSONObject(it)?.optString("effort")?.takeIf(String::isNotBlank)
+                }
+            } ?: emptyList()
+            out.add(
+                AiModel(
+                    id = id,
+                    displayName = o.optString("display_name").ifBlank { id },
+                    image = image,
+                    reasoning = o.optBoolean("reasoning"),
+                    reasoningLevels = levels,
+                    maxOutputTokens = o.optInt("max_output_tokens").takeIf { it > 0 }
+                )
+            )
+        }
+        return out
+    }
+
+    // ---------------- HTTP ----------------
+
+    private fun call(cfg: AiConfig, payload: JSONObject): Reply {
+        var res = postRaw(cfg, payload, stream = false)
+        if (res.first == 400 && payload.has("reasoning") && looksLikeUnsupportedParam(res.second)) {
+            payload.remove("reasoning")
+            res = postRaw(cfg, payload, stream = false)
+        }
+        if (res.first !in 200..299) throw httpError(res.first, res.second)
+        return parseReply(res.second)
+    }
+
+    /**
+     * 流式请求：逐行读 SSE，实时回传 `reasoning_content` 与 `content`。
+     * 服务端若不支持流式而直接返回 JSON，则退回普通解析。
+     */
+    /**
+     * 兼容不支持 `reasoning` / `stream_options` / `stream` 的 OpenAI 兼容服务：
+     * 遇到“未知参数”类 400 时依次去掉可选字段重试。
+     */
+    private fun streamCallCompat(
+        cfg: AiConfig,
+        payload: JSONObject,
+        onProgress: (reasoning: String, content: String, reasoningTokens: Int, completionTokens: Int) -> Unit
+    ): Reply {
+        var attempts = 0
+        while (true) {
+            try {
+                return streamCall(cfg, payload, onProgress)
+            } catch (e: AiException) {
+                attempts++
+                val m = e.message?.lowercase().orEmpty()
+                val optionalError = "unknown" in m || "unrecognized" in m ||
+                    "unsupported" in m || "extra" in m ||
+                    "stream_options" in m || "reasoning" in m
+                if (attempts > 3 || !optionalError) throw e
+                when {
+                    payload.has("reasoning") -> payload.remove("reasoning")
+                    payload.has("stream_options") -> payload.remove("stream_options")
+                    payload.has("stream") -> {
+                        payload.remove("stream")
+                        payload.remove("stream_options")
+                        return call(cfg, payload)
+                    }
+                    else -> throw e
+                }
+            }
+        }
+    }
+
+    private fun streamCall(
+        cfg: AiConfig,
+        payload: JSONObject,
+        onProgress: (reasoning: String, content: String, reasoningTokens: Int, completionTokens: Int) -> Unit
+    ): Reply {
+        val conn = open(cfg, payload)
+        conn.setRequestProperty("Accept", "text/event-stream")
+        try {
+            conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val err = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                throw httpError(code, err)
+            }
+            val reader = conn.inputStream.bufferedReader(Charsets.UTF_8)
+            val firstLine = reader.readLine() ?: throw AiException("模型没有返回任何数据")
+            if (!firstLine.trimStart().startsWith("data:") && firstLine.trimStart().startsWith("{")) {
+                return parseReply(firstLine + reader.readText())
+            }
+
+            val content = StringBuilder()
+            val reasoning = StringBuilder()
+            var finish = ""
+            var gotData = false
+            var lastEmit = 0L
+            var reasoningTokens = 0
+            var completionTokens = 0
+            var line: String? = firstLine
+            while (line != null) {
+                val l = line.trim()
+                if (l.startsWith("data:")) {
+                    val data = l.removePrefix("data:").trim()
+                    if (data == "[DONE]") break
+                    if (data.isNotEmpty()) {
+                        val obj = runCatching { JSONObject(data) }.getOrNull()
+                        if (obj != null) {
+                            obj.optJSONObject("error")?.optString("message")
+                                ?.takeIf { it.isNotBlank() }?.let { throw AiException(it) }
+                            obj.optJSONObject("usage")?.let { usage ->
+                                completionTokens = usage.optInt("completion_tokens", completionTokens)
+                                val details = usage.optJSONObject("completion_tokens_details")
+                                reasoningTokens = details?.optInt("reasoning_tokens", reasoningTokens)
+                                    ?: usage.optInt("reasoning_tokens", reasoningTokens)
+                            }
+                            val choice = obj.optJSONArray("choices")?.optJSONObject(0)
+                            val delta = choice?.optJSONObject("delta")
+                            val r = messageText(delta, "reasoning_content")
+                                .ifBlank { messageText(delta, "reasoning") }
+                            val c = messageText(delta, "content")
+                            if (r.isNotEmpty()) reasoning.append(r)
+                            if (c.isNotEmpty()) content.append(c)
+                            choice?.optString("finish_reason")?.takeIf { it.isNotBlank() }
+                                ?.let { finish = it }
+                            gotData = true
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmit >= 120 && (r.isNotEmpty() || c.isNotEmpty())) {
+                                lastEmit = now
+                                onProgress(
+                                    reasoning.toString(),
+                                    content.toString(),
+                                    if (reasoningTokens > 0) reasoningTokens else estimateTokens(reasoning),
+                                    if (completionTokens > 0) completionTokens else estimateTokens(content)
+                                )
+                            }
+                        }
+                    }
+                }
+                line = reader.readLine()
+            }
+            if (!gotData) throw AiException("模型没有返回内容")
+            if (reasoningTokens <= 0) reasoningTokens = estimateTokens(reasoning)
+            if (completionTokens <= 0) completionTokens = estimateTokens(content)
+            onProgress(reasoning.toString(), content.toString(), reasoningTokens, completionTokens)
+            return Reply(
+                content.toString().trim(),
+                finish,
+                reasoning.toString().trim(),
+                reasoningTokens,
+                completionTokens
+            )
+        } catch (e: AiException) {
+            throw e
+        } catch (e: IOException) {
+            throw AiException(ioMessage(e), e)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun open(cfg: AiConfig, payload: JSONObject): HttpURLConnection {
         val conn = URL(cfg.baseUrl).openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.connectTimeout = 15000
-        conn.readTimeout = 90000
+        conn.readTimeout = 600000
         conn.doOutput = true
         conn.setRequestProperty("Content-Type", "application/json")
         if (cfg.apiKey.isNotBlank()) {
-            conn.setRequestProperty("Authorization", "Bearer " + cfg.apiKey)
+            conn.setRequestProperty("Authorization", "Bearer ${cfg.apiKey}")
         }
-        try {
+        return conn
+    }
+
+    private fun postRaw(
+        cfg: AiConfig,
+        payload: JSONObject,
+        stream: Boolean
+    ): Pair<Int, String> {
+        val conn = open(cfg, payload)
+        return try {
             conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-            if (code !in 200..299) {
-                val brief = runCatching {
-                    JSONObject(body).optJSONObject("error")?.optString("message")
-                }.getOrNull()
-                throw AiException(brief?.takeIf { it.isNotBlank() } ?: "请求失败：HTTP " + code)
-            }
-            return body
-        } catch (e: AiException) {
-            throw e
+            code to body
         } catch (e: IOException) {
-            throw AiException("无法连接大模型服务：" + (e.message ?: ""), e)
+            throw AiException(ioMessage(e), e)
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun get(url: String, cfg: AiConfig): Pair<Int, String> {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 10000
+        conn.readTimeout = 25000
+        if (cfg.apiKey.isNotBlank()) {
+            conn.setRequestProperty("Authorization", "Bearer ${cfg.apiKey}")
+        }
+        return try {
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            code to body
+        } catch (e: IOException) {
+            throw AiException(ioMessage(e), e)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun looksLikeUnsupportedParam(body: String): Boolean {
+        val l = body.lowercase()
+        return "reasoning" in l || "unrecognized" in l || "unknown" in l || "extra" in l
+    }
+
+    private fun httpError(code: Int, body: String): AiException {
+        val brief = runCatching {
+            JSONObject(body).optJSONObject("error")?.optString("message")
+        }.getOrNull()
+        return AiException(brief?.takeIf { it.isNotBlank() } ?: "请求失败：HTTP $code")
+    }
+
+    private fun ioMessage(e: IOException): String = when (e) {
+        is java.net.SocketTimeoutException ->
+            "请求超时（${e.message ?: "timeout"}）：模型长时间没有返回数据，请重试。"
+        else -> "无法连接大模型服务：${e.message}"
     }
 
     fun mimeOf(bytes: ByteArray): String = when {

@@ -58,6 +58,38 @@ class ScorePipelineTest {
     }
 
     @Test
+    fun `all chip styles produce distinct audio`() {
+        val score = MidiParser.parse(loadMidi())
+        val results = ChipStyle.values().associateWith { style ->
+            ScorePipeline.convert(score, EngineParams(style = style, outputSampleRate = 44100))
+        }
+        val styles = ChipStyle.values()
+        for (i in styles.indices) {
+            for (j in i + 1 until styles.size) {
+                assertTrue(
+                    !results.getValue(styles[i]).wavBytes.contentEquals(
+                        results.getValue(styles[j]).wavBytes
+                    ),
+                    "风格 ${styles[i]} 与 ${styles[j]} 输出不应相同"
+                )
+            }
+        }
+        // GB / Retro 用 4-bit 波表贝斯；Arcade 用三脉冲。
+        assertTrue(
+            results.getValue(ChipStyle.GAMEBOY).chipEvents.any { it.channel == "wave" },
+            "Game Boy 应使用 wave 贝斯"
+        )
+        assertTrue(
+            results.getValue(ChipStyle.RETRO_SYNTH).chipEvents.any { it.channel == "wave" },
+            "Retro Synth 应使用 wave 贝斯"
+        )
+        assertTrue(
+            results.getValue(ChipStyle.ARCADE).chipEvents.any { it.channel == "pulse3" },
+            "Arcade 应使用第三脉冲层"
+        )
+    }
+
+    @Test
     fun `pipeline renders valid non-silent wav`() {
         val score = MidiParser.parse(loadMidi())
         val params = EngineParams(style = ChipStyle.NES_CLASSIC, outputSampleRate = 44100)

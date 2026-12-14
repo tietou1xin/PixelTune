@@ -5,7 +5,11 @@ enum class ChipStyle(val label: String, val description: String) {
     NES_CLASSIC("NES Classic", "红白机 2A03 音源：双脉冲 + 三角波贝斯 + 噪声鼓"),
     GAMEBOY("Game Boy", "掌机音源：双脉冲 + 4-bit 波表贝斯 + 噪声鼓"),
     ARCADE("Arcade", "街机风格：三脉冲、快速琶音、更亮的包络"),
-    RETRO_SYNTH("Retro Synth", "复古合成：长释放、轻微颤音与下滑音");
+    RETRO_SYNTH("Retro Synth", "复古合成：长释放、轻微颤音与下滑音"),
+    MSX("MSX", "AY-3-8910：三方波 + 噪声，明亮紧凑的 8 位电脑音色"),
+    C64_SID("C64 SID", "Commodore 64：脉冲/锯齿/三角 + 柔性滤波，厚实低音"),
+    PICO8("PICO-8", "幻想主机：四通道脉冲/三角/噪声，短促明亮"),
+    PC98_FM("PC-98 FM", "YM2203 风格：三路 2-op FM + 噪声，金属感强");
 }
 
 /** 转换质量档位（映射到引擎参数）。 */

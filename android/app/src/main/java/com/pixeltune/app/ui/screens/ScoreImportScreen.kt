@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Piano
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -150,6 +151,16 @@ fun ScoreImportScreen(
 
             Spacer(Modifier.height(18.dp))
             if (score == null) {
+                if (vm.scoreLoading) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            Modifier.size(20.dp), color = Cyan, strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text("正在解析乐谱…", color = TextSecondary)
+                    }
+                    return@Column
+                }
                 Text("选择一份乐谱开始", color = TextSecondary)
                 Spacer(Modifier.height(14.dp))
                 SurfaceCard(

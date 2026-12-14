@@ -21,6 +21,134 @@ private const val TABLE = 4096
 
 val NOISE_PERIODS = intArrayOf(4, 8, 16, 32, 64, 96, 128, 160, 202, 254, 380, 508, 762, 1016, 2034, 4068)
 
+/** 混音方式：NES 2A03 非线性混音，或更干净的线性混音。 */
+enum class MixMode { NES_NONLINEAR, LINEAR }
+
+/**
+ * 每种音源风格的合成器配置。
+ *
+ * 风格不只是换占空比：混音曲线、波表形状、低通亮度、脉冲失谐、噪声比例都不同，
+ * 这样 Game Boy / Arcade / Retro Synth 听起来才有明确区别。
+ */
+data class SynthProfile(
+    val mix: MixMode = MixMode.NES_NONLINEAR,
+    /** `wave` 声道的 32 步波表形状：square / saw / sine。 */
+    val waveShape: String = "square",
+    /** 和声声部（pulse2）的失谐，单位音分；用于 Arcade / Retro 的合唱感。 */
+    val pulseDetuneCents: Float = 0f,
+    /** 输出一阶低通系数，1 = 不滤波；越小越暗。 */
+    val lowpass: Float = 1f,
+    val pulseGain: Float = 1f,
+    val bassGain: Float = 1f,
+    val noiseGain: Float = 1f,
+    val drive: Float = 1f,
+    /** PC-98 风格 2-op FM：调制器频率比与调制深度。 */
+    val fmRatio: Float = 2f,
+    val fmIndex: Float = 2.2f
+)
+
+object SynthProfiles {
+    val NES = SynthProfile()
+
+    /** Game Boy：4-bit 波表贝斯、较暗的掌机音色、噪声收敛。 */
+    val GAMEBOY = SynthProfile(
+        mix = MixMode.LINEAR,
+        waveShape = "sine",
+        pulseDetuneCents = 0f,
+        lowpass = 0.55f,
+        pulseGain = 0.95f,
+        bassGain = 0.90f,
+        noiseGain = 0.70f,
+        drive = 0.95f
+    )
+
+    /** Arcade：三脉冲、明亮、脉冲失谐与更硬的混音。 */
+    val ARCADE = SynthProfile(
+        mix = MixMode.LINEAR,
+        waveShape = "saw",
+        pulseDetuneCents = 7f,
+        lowpass = 0.80f,
+        pulseGain = 1.05f,
+        bassGain = 1.0f,
+        noiseGain = 1.15f,
+        drive = 1.15f
+    )
+
+    /** Retro Synth：锯齿波贝斯、温暖低通、轻微失谐。 */
+    val RETRO = SynthProfile(
+        mix = MixMode.LINEAR,
+        waveShape = "saw",
+        pulseDetuneCents = 5f,
+        lowpass = 0.35f,
+        pulseGain = 0.95f,
+        bassGain = 1.0f,
+        noiseGain = 0.80f,
+        drive = 1.0f
+    )
+
+    /** MSX AY-3-8910：三方波、干净明亮、低音用脉冲。 */
+    val MSX = SynthProfile(
+        mix = MixMode.LINEAR,
+        waveShape = "square",
+        pulseDetuneCents = 2f,
+        lowpass = 0.90f,
+        pulseGain = 1.0f,
+        bassGain = 0.80f,
+        noiseGain = 0.80f,
+        drive = 1.0f
+    )
+
+    /** C64 SID：锯齿/脉冲混合、较暗的滤波、厚实低音。 */
+    val SID = SynthProfile(
+        mix = MixMode.LINEAR,
+        waveShape = "saw",
+        pulseDetuneCents = 3f,
+        lowpass = 0.45f,
+        pulseGain = 1.0f,
+        bassGain = 0.95f,
+        noiseGain = 0.75f,
+        drive = 1.10f
+    )
+
+    /** PICO-8：短促、明亮、四通道。 */
+    val PICO8 = SynthProfile(
+        mix = MixMode.LINEAR,
+        waveShape = "square",
+        pulseDetuneCents = 0f,
+        lowpass = 0.95f,
+        pulseGain = 1.0f,
+        bassGain = 0.75f,
+        noiseGain = 1.0f,
+        drive = 1.0f
+    )
+
+    /** PC-98 YM2203：三路 2-op FM，金属感。 */
+    val PC98 = SynthProfile(
+        mix = MixMode.LINEAR,
+        waveShape = "sine",
+        pulseDetuneCents = 0f,
+        lowpass = 0.90f,
+        pulseGain = 1.0f,
+        bassGain = 1.0f,
+        noiseGain = 0.70f,
+        drive = 1.0f,
+        fmRatio = 2f,
+        fmIndex = 2.4f
+    )
+
+    fun of(style: com.pixeltune.audio.model.ChipStyle): SynthProfile = when (style) {
+        com.pixeltune.audio.model.ChipStyle.NES_CLASSIC -> NES
+        com.pixeltune.audio.model.ChipStyle.GAMEBOY -> GAMEBOY
+        com.pixeltune.audio.model.ChipStyle.ARCADE -> ARCADE
+        com.pixeltune.audio.model.ChipStyle.RETRO_SYNTH -> RETRO
+        com.pixeltune.audio.model.ChipStyle.MSX -> MSX
+        com.pixeltune.audio.model.ChipStyle.C64_SID -> SID
+        com.pixeltune.audio.model.ChipStyle.PICO8 -> PICO8
+        com.pixeltune.audio.model.ChipStyle.PC98_FM -> PC98
+    }
+}
+
+
 data class EnvelopeConfig(
     val attack: Double = 0.003,
     val decay: Double = 0.06,
@@ -152,15 +280,17 @@ class NesSynth(private val sampleRate: Int = 44100) {
         events: List<ChipNote>,
         duration: Double,
         env: EnvelopeConfig,
-        cancel: () -> Boolean = { false }
+        cancel: () -> Boolean = { false },
+        profile: SynthProfile = SynthProfiles.NES
     ): FloatArray {
         val totalSamples = (duration * sampleRate).toInt() + 1
         val out = FloatArray(totalSamples)
         val blockSeconds = 4.0
         val blockSize = (blockSeconds * sampleRate).toInt()
-        val channels = listOf("pulse1", "pulse2", "pulse3", "triangle", "wave", "noise")
+        val channels = listOf("pulse1", "pulse2", "pulse3", "triangle", "wave", "noise", "fm1", "fm2", "fm3")
         val buffers = HashMap<String, FloatArray>()
         for (c in channels) buffers[c] = FloatArray(blockSize)
+        var lowpassState = 0f
 
         var blockStart = 0
         while (blockStart < totalSamples) {
@@ -176,38 +306,64 @@ class NesSynth(private val sampleRate: Int = 44100) {
                     val s0 = (ev.start * sampleRate).roundToInt()
                     val s1 = ((ev.start + ev.dur) * sampleRate).roundToInt()
                     if (s1 <= blockStart || s0 >= blockStart + blockLen) continue
-                    renderEvent(c, ev, buf, blockStart, blockLen, env)
+                    renderEvent(c, ev, buf, blockStart, blockLen, env, profile)
                 }
             }
 
-            // NES 非线性混音
             val p1 = buffers["pulse1"]!!
             val p2 = buffers["pulse2"]!!
             val p3 = buffers["pulse3"]!!
             val tri = buffers["triangle"]!!
             val wav = buffers["wave"]!!
             val noi = buffers["noise"]!!
-            for (i in 0 until blockLen) {
-                val v1 = (p1[i] * 15f).coerceIn(-15f, 15f)
-                val v2 = (p2[i] * 15f).coerceIn(-15f, 15f)
-                val v3 = (p3[i] * 15f).coerceIn(-15f, 15f)
-                // NES 混音曲线作用在“电平”上；输出经 AC 耦合后是对称的，
-                // 因此对幅度取曲线、保留符号，避免半波整流带来的高频失真。
-                val pulseSum = v1 + v2 + v3 * 0.6f
-                val pulseMag = abs(pulseSum)
-                val pulseOut = if (pulseMag > 1e-6f)
-                    (if (pulseSum < 0) -1f else 1f) * 95.88f / (8128f / pulseMag + 100f) else 0f
+            val fm1 = buffers["fm1"]!!
+            val fm2 = buffers["fm2"]!!
+            val fm3 = buffers["fm3"]!!
 
-                // 三角波在真实硬件上无音量控制，这里按混音占比 0.62 处理，
-                // 否则会盖住主旋律（实测贝斯比旋律还响 0.3dB）
-                val vt = (tri[i] * 15f * 0.62f).coerceIn(-15f, 15f)
-                val vw = (wav[i] * 15f).coerceIn(-15f, 15f)
-                val vn = (noi[i] * 15f * 0.85f).coerceIn(-15f, 15f)
-                val tndIn = vt / 8227f + vn / 12241f + vw / 9000f
-                val tndMag = abs(tndIn)
-                val tndOut = if (tndMag > 1e-9f)
-                    (if (tndIn < 0) -1f else 1f) * 159.79f / (1f / tndMag + 100f) else 0f
-                out[blockStart + i] = pulseOut + tndOut
+            if (profile.mix == MixMode.NES_NONLINEAR) {
+                // NES 非线性混音
+                for (i in 0 until blockLen) {
+                    val v1 = (p1[i] * 15f).coerceIn(-15f, 15f)
+                    val v2 = (p2[i] * 15f).coerceIn(-15f, 15f)
+                    val v3 = (p3[i] * 15f).coerceIn(-15f, 15f)
+                    // NES 混音曲线作用在“电平”上；输出经 AC 耦合后是对称的，
+                    // 因此对幅度取曲线、保留符号，避免半波整流带来的高频失真。
+                    val pulseSum = v1 + v2 + v3 * 0.6f
+                    val pulseMag = abs(pulseSum)
+                    val pulseOut = if (pulseMag > 1e-6f)
+                        (if (pulseSum < 0) -1f else 1f) * 95.88f / (8128f / pulseMag + 100f) else 0f
+
+                    // 三角波在真实硬件上无音量控制，这里按混音占比 0.62 处理，
+                    // 否则会盖住主旋律（实测贝斯比旋律还响 0.3dB）
+                    val vt = (tri[i] * 15f * 0.62f).coerceIn(-15f, 15f)
+                    val vw = (wav[i] * 15f).coerceIn(-15f, 15f)
+                    val vn = (noi[i] * 15f * 0.85f).coerceIn(-15f, 15f)
+                    val tndIn = vt / 8227f + vn / 12241f + vw / 9000f
+                    val tndMag = abs(tndIn)
+                    val tndOut = if (tndMag > 1e-9f)
+                        (if (tndIn < 0) -1f else 1f) * 159.79f / (1f / tndMag + 100f) else 0f
+                    out[blockStart + i] = pulseOut + tndOut
+                }
+            } else {
+                // 线性混音：每种风格用不同增益与低通塑造音色。
+                val pulseSumGain = profile.pulseGain
+                val bassGain = profile.bassGain
+                val noiseGain = profile.noiseGain
+                for (i in 0 until blockLen) {
+                    val raw = (
+                        p1[i] * 0.50f * pulseSumGain +
+                            p2[i] * 0.34f * pulseSumGain +
+                            p3[i] * 0.24f * pulseSumGain +
+                            tri[i] * 0.55f * bassGain +
+                            wav[i] * 0.50f * bassGain +
+                            noi[i] * 0.38f * noiseGain +
+                            fm1[i] * 0.50f * pulseSumGain +
+                            fm2[i] * 0.34f * pulseSumGain +
+                            fm3[i] * 0.55f * bassGain
+                        ) * profile.drive
+                    lowpassState += profile.lowpass * (raw - lowpassState)
+                    out[blockStart + i] = lowpassState
+                }
             }
             blockStart += blockLen
         }
@@ -220,7 +376,8 @@ class NesSynth(private val sampleRate: Int = 44100) {
         buf: FloatArray,
         blockStart: Int,
         blockLen: Int,
-        envCfg: EnvelopeConfig
+        envCfg: EnvelopeConfig,
+        profile: SynthProfile
     ) {
         val noteStart = (ev.start * sampleRate).roundToInt()
         val noteEnd = ((ev.start + ev.dur) * sampleRate).roundToInt()
@@ -248,6 +405,21 @@ class NesSynth(private val sampleRate: Int = 44100) {
             return
         }
 
+        if (channel.startsWith("fm")) {
+            val f = 440.0 * 2.0.pow((ev.pitch - 69) / 12.0)
+            val ratio = profile.fmRatio.coerceIn(0.5f, 8f).toDouble()
+            val index = profile.fmIndex.coerceIn(0f, 8f).toDouble()
+            val startSec = (from - noteStart).toDouble() / sampleRate
+            for (i in 0 until len) {
+                val t = startSec + i.toDouble() / sampleRate
+                val mod = sin(2.0 * PI * f * ratio * t)
+                val wave = sin(2.0 * PI * f * t + index * mod)
+                buf[offset + i] = wave.toFloat() * gain *
+                    envAt(from + i - noteStart, noteLen, envCfg)
+            }
+            return
+        }
+
         when (channel) {
             "pulse1", "pulse2", "pulse3" -> {
                 val (f, period) = NesTables.pulseHz(ev.pitch)
@@ -262,9 +434,12 @@ class NesSynth(private val sampleRate: Int = 44100) {
             }
             "wave" -> {
                 freq = 440.0 * 2.0.pow((ev.pitch - 69) / 12.0)
-                table = NesTables.gameBoyWave("square")
+                table = NesTables.gameBoyWave(profile.waveShape)
             }
             else -> return
+        }
+        if (channel == "pulse2" && profile.pulseDetuneCents != 0f) {
+            freq *= 2.0.pow(profile.pulseDetuneCents / 1200.0)
         }
 
         val vibrato = ev.vibratoCents > 0f

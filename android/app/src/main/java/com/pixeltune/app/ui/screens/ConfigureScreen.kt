@@ -58,6 +58,7 @@ import com.pixeltune.app.ui.components.SectionHeader
 import com.pixeltune.app.ui.components.SurfaceCard
 import com.pixeltune.app.ui.theme.Blue
 import com.pixeltune.app.ui.theme.Cyan
+import com.pixeltune.app.ui.theme.Coral
 import com.pixeltune.app.ui.theme.Ink
 import com.pixeltune.app.ui.theme.Outline
 import com.pixeltune.app.ui.theme.Surface1
@@ -251,6 +252,10 @@ private fun StyleOption(style: ChipStyle, selected: Boolean, onClick: () -> Unit
         ChipStyle.GAMEBOY -> Cyan
         ChipStyle.ARCADE -> Blue
         ChipStyle.RETRO_SYNTH -> TextSecondary
+        ChipStyle.MSX -> Blue
+        ChipStyle.C64_SID -> Coral
+        ChipStyle.PICO8 -> Violet
+        ChipStyle.PC98_FM -> Cyan
     }
     Row(
         modifier = Modifier

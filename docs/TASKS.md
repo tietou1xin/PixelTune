@@ -64,7 +64,7 @@
 - [x] release APK
 - [x] 隐私政策草案 `docs/PRIVACY.md`
 - [x] 开源许可清单 `docs/LICENSES.md`
-- [x] 版本号统一 1.4.1（versionCode 10401）
+- [x] 版本号统一 1.4.2（versionCode 10402）
 - [ ] 生产签名 keystore（需要用户提供）
 - [ ] 应用商店素材
 - [ ] 多版本兼容性测试

@@ -3,7 +3,9 @@ package com.pixeltune.app.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,9 +50,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pixeltune.app.MainViewModel
-import com.pixeltune.app.data.AiConfig
 import com.pixeltune.audio.score.JianpuTextNormalizer
 import com.pixeltune.app.ui.components.SurfaceCard
+import com.pixeltune.app.ui.components.JianpuScoreView
 import com.pixeltune.app.ui.theme.Cyan
 import com.pixeltune.app.ui.theme.Ink
 import com.pixeltune.app.ui.theme.Surface2
@@ -62,19 +65,22 @@ import com.pixeltune.app.ui.theme.Violet
  * v1.4 起移除本地普通 OCR：普通 OCR 读不出八度点/减时线，结果不可用；
  * 统一交给视觉大模型，再由用户校对。可配置 Magpie、OpenAI 或局域网本地模型。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ImageScoreScreen(
     vm: MainViewModel,
     onImported: () -> Unit,
+    onOpenAiSettings: () -> Unit,
     onBack: () -> Unit
 ) {
     var text by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
-    var showAiSettings by remember { mutableStateOf(false) }
     var showAiConfirm by remember { mutableStateOf(false) }
     var showAiRefineConfirm by remember { mutableStateOf(false) }
+    var showFixConfirm by remember { mutableStateOf(false) }
+    var fixNote by remember { mutableStateOf("") }
+    var scoreTitle by remember { mutableStateOf("") }
     var aiError by remember { mutableStateOf<String?>(null) }
 
     fun runAi(u: Uri) {
@@ -104,6 +110,11 @@ fun ImageScoreScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
                 },
+                actions = {
+                    IconButton(onClick = onOpenAiSettings) {
+                        Icon(Icons.Filled.Settings, "视觉模型设置", tint = TextSecondary)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink)
             )
         },
@@ -114,7 +125,7 @@ fun ImageScoreScreen(
             ) {
                 Button(
                     onClick = {
-                        if (text.isNotBlank()) vm.importJianpuText(text) { ok -> if (ok) onImported() }
+                        if (text.isNotBlank()) vm.importJianpuText(text, scoreTitle) { ok -> if (ok) onImported() }
                     },
                     enabled = text.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -152,7 +163,7 @@ fun ImageScoreScreen(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     when {
-                        !vm.aiConfig.enabled -> showAiSettings = true
+                        !vm.aiConfig.enabled -> onOpenAiSettings()
                         imageUri == null -> aiError = "请先选择图片"
                         else -> showAiConfirm = true
                     }
@@ -165,7 +176,7 @@ fun ImageScoreScreen(
                         Text("AI 识谱", style = MaterialTheme.typography.titleSmall)
                         Text(
                             if (vm.aiConfig.enabled)
-                                "上传图片给视觉大模型；八度 / 时值仍需人工校对"
+                                "${vm.aiConfig.model} · 推理 ${vm.aiConfig.reasoningEffort.ifBlank { "默认" }}；八度 / 时值仍需校对"
                             else
                                 "需先配置视觉大模型（Magpie / OpenAI / 本地兼容接口）",
                             style = MaterialTheme.typography.bodySmall, color = TextSecondary
@@ -178,6 +189,45 @@ fun ImageScoreScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(it, color = Violet, style = MaterialTheme.typography.bodySmall)
             }
+            vm.aiStage?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(it, color = Cyan, style = MaterialTheme.typography.bodySmall)
+            }
+            if (vm.aiBusy || vm.aiReasoning.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                SurfaceCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("模型思考（实时）", style = MaterialTheme.typography.labelMedium, color = Cyan)
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "${vm.aiReasoningTokens} tokens",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        vm.aiReasoning.takeLast(200).ifBlank { "等待模型输出…" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.fillMaxWidth().basicMarquee()
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = scoreTitle,
+                onValueChange = { scoreTitle = it },
+                label = { Text("曲名（用于记录和导出文件名）") },
+                placeholder = { Text("例如：茉莉花") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                textStyle = MaterialTheme.typography.bodySmall
+            )
 
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -188,7 +238,7 @@ fun ImageScoreScreen(
                         when {
                             text.isBlank() -> status = "请先识别或手动输入简谱"
                             vm.aiConfig.enabled -> showAiRefineConfirm = true
-                            else -> showAiSettings = true
+                            else -> onOpenAiSettings()
                         }
                     },
                     enabled = !vm.aiBusy
@@ -207,6 +257,22 @@ fun ImageScoreScreen(
                 style = MaterialTheme.typography.bodySmall, color = TextSecondary
             )
             Spacer(Modifier.height(10.dp))
+            if (text.isNotBlank()) {
+                SurfaceCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("乐谱预览", style = MaterialTheme.typography.labelMedium, color = Cyan)
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "只读 · 按小节排版",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    JianpuScoreView(text)
+                }
+                Spacer(Modifier.height(10.dp))
+            }
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
@@ -217,6 +283,31 @@ fun ImageScoreScreen(
                 placeholder = { Text("key=Bb\nbpm=130\n1- 7,__ 7,__ 7,_ | 5,__ 5,__ 1_ |") },
                 shape = RoundedCornerShape(14.dp)
             )
+
+            Spacer(Modifier.height(14.dp))
+            Text("结果不对？直接告诉模型怎么改", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
+            OutlinedTextField(
+                value = fixNote,
+                onValueChange = { fixNote = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                placeholder = { Text("例如：第 3 小节第二个音是 6 不是 5；第 6 小节少了一拍；八度点没读出来") },
+                shape = RoundedCornerShape(12.dp),
+                textStyle = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { showFixConfirm = true },
+                enabled = imageUri != null && text.isNotBlank() && fixNote.isNotBlank() && !vm.aiBusy,
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Surface2, contentColor = Cyan,
+                    disabledContainerColor = Surface2.copy(alpha = 0.5f),
+                    disabledContentColor = TextSecondary
+                )
+            ) { Text("让 AI 按这些意见修正", fontSize = 14.sp) }
 
             status?.let {
                 Spacer(Modifier.height(8.dp))
@@ -274,64 +365,30 @@ fun ImageScoreScreen(
         )
     }
 
-    if (showAiSettings) {
-        var base by remember { mutableStateOf(vm.aiConfig.baseUrl) }
-        var model by remember { mutableStateOf(vm.aiConfig.model) }
-        var key by remember { mutableStateOf(vm.aiConfig.apiKey) }
-        var noKey by remember { mutableStateOf(vm.aiConfig.noKey) }
+    if (showFixConfirm) {
         AlertDialog(
-            onDismissRequest = { showAiSettings = false },
-            title = { Text("视觉模型设置") },
+            onDismissRequest = { showFixConfirm = false },
+            title = { Text("重新上传图片修正？") },
             text = {
-                Column {
-                    Text(
-                        "OpenAI 兼容接口。可填 Magpie 网关、OpenAI，或局域网里的 Ollama / LM Studio " +
-                            "（例如 http://192.168.1.10:11434/v1/chat/completions，模型 qwen2.5vl:7b）。" +
-                            "密钥仅保存在本机应用私有目录。",
-                        style = MaterialTheme.typography.bodySmall, color = TextSecondary
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = base, onValueChange = { base = it },
-                        label = { Text("接口地址") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        textStyle = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = model, onValueChange = { model = it },
-                        label = { Text("模型（需支持图片）") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        textStyle = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = key, onValueChange = { key = it },
-                        label = { Text("API Key") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        textStyle = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Checkbox(
-                            checked = noKey,
-                            onCheckedChange = { noKey = it }
-                        )
-                        Text(
-                            "本地 / 局域网服务，无需密钥",
-                            style = MaterialTheme.typography.bodySmall, color = TextSecondary
-                        )
-                    }
-                }
+                Text("会把这张图片、当前简谱文本和你的修正要求一起发送给模型。修正结果仍会写回编辑器，需要你校对。")
             },
             confirmButton = {
                 TextButton(onClick = {
-                    vm.saveAiConfig(AiConfig(base, model, key, noKey))
-                    showAiSettings = false
-                }) { Text("保存", color = Cyan) }
+                    showFixConfirm = false
+                    val u = imageUri ?: return@TextButton
+                    aiError = null
+                    vm.reviseWithAi(u, text, fixNote) { result, err ->
+                        if (result != null) {
+                            text = JianpuTextNormalizer.normalize(result)
+                            fixNote = ""
+                            status = "AI 已按你的意见修正，请校对"
+                        } else {
+                            aiError = err ?: "AI 修正失败"
+                        }
+                    }
+                }) { Text("上传并修正", color = Violet) }
             },
-            dismissButton = { TextButton(onClick = { showAiSettings = false }) { Text("取消") } }
+            dismissButton = { TextButton(onClick = { showFixConfirm = false }) { Text("取消") } }
         )
     }
 }

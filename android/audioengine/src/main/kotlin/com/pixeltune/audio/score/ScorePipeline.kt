@@ -81,7 +81,10 @@ object ScorePipeline {
         val env = EnvelopeConfig(style.attack, style.decay, style.sustain, style.release)
         val synth = NesSynth(params.outputSampleRate)
         val renderedDuration = events.duration / params.tempoScale.coerceIn(0.5f, 2.0f) + 0.35
-        val mix = synth.render(chipEvents, renderedDuration, env) { cancel() }
+        val mix = synth.render(
+            chipEvents, renderedDuration, env,
+            { cancel() }, com.pixeltune.audio.synth.SynthProfiles.of(params.style)
+        )
         stage(Stage.SYNTHESIZING, 0.9f)
         val mastered = Mastering.finalize(mix, params.outputSampleRate)
         stage(Stage.SYNTHESIZING, 1f)

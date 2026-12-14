@@ -44,6 +44,7 @@ object JianpuParser {
         var bpm = 120.0
         var num = 4
         var den = 4
+        var title = ""
 
         val body = StringBuilder()
         for (rawLine in text.lines()) {
@@ -55,7 +56,11 @@ object JianpuParser {
             Regex("(?:bp?m|♩|♪)\\s*=?\\s*(\\d{2,3})").find(lower)?.let {
                 it.groupValues[1].toDoubleOrNull()?.let { v -> if (v in 20.0..400.0) bpm = v }
             }
-            if (lower.startsWith("key") || lower.startsWith("1=")) {
+            if (lower.startsWith("title=") || lower.startsWith("title：") ||
+                lower.startsWith("曲名=") || lower.startsWith("曲名：")
+            ) {
+                title = line.substringAfter('=').substringAfter('：').trim()
+            } else if (lower.startsWith("key") || lower.startsWith("1=")) {
                 // 容错：key=Bb / key Bb / keyb / 1=Bb / 1=#G
                 var v = if ('=' in line) line.substringAfter('=') else line.removePrefix("key").removePrefix("Key")
                 v = v.trim().trimStart(':', '：', '=')
@@ -141,7 +146,7 @@ object JianpuParser {
             bpm = bpm,
             timeSigNumerator = num,
             timeSigDenominator = den,
-            title = "",
+            title = title,
             warnings = listOf("简谱为单声部，已自动生成伴奏")
         )
     }

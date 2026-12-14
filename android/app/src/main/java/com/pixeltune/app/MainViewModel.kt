@@ -16,6 +16,8 @@ import com.pixeltune.app.data.ConversionRepository
 import com.pixeltune.app.data.SettingsRepository
 import com.pixeltune.app.data.UserDefaults
 import com.pixeltune.app.data.db.ConversionEntity
+import com.pixeltune.app.service.AiKeepAliveService
+import com.pixeltune.app.util.FileNames
 import com.pixeltune.app.util.Waveform
 import com.pixeltune.audio.model.ChipStyle
 import com.pixeltune.audio.model.EngineParams
@@ -46,7 +48,29 @@ data class ScoreTrackInfo(
     val noteCount: Int,
     val trackCount: Int,
     val estDurationSec: Double,
-    val parseError: String? = null
+    val parseError: String? = null,
+    /** 用于记录/导出显示的名称；优先使用乐谱内部标题。 */
+    val displayTitle: String = fileName.substringBeforeLast('.')
+)
+
+/** 乐谱搜索结果的预览状态（下载 MIDI + 短试听）。 */
+data class ScorePreviewState(
+    val hit: com.pixeltune.app.data.ScoreHit,
+    val busy: Boolean = true,
+    val error: String? = null,
+    val bpm: Double = 0.0,
+    val noteCount: Int = 0,
+    val trackCount: Int = 0,
+    val durationSec: Double = 0.0,
+    val midiUri: Uri? = null,
+    val wavUri: Uri? = null
+)
+
+/** 某个仓库的目录树加载状态。 */
+data class RepoTreeState(
+    val busy: Boolean = true,
+    val browse: com.pixeltune.app.data.RepoScoreLibraryClient.RepoBrowse? = null,
+    val error: String? = null
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -64,6 +88,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 乐谱导入模式下的当前文件。非空表示走乐谱转换流程。 */
     var score by mutableStateOf<ScoreTrackInfo?>(null)
+        private set
+
+    /** 正在解析刚选中的乐谱（用于导入页显示加载态，避免闪一下“选择一份乐谱”）。 */
+    var scoreLoading by mutableStateOf(false)
         private set
 
     var params by mutableStateOf(EngineParams())
@@ -198,11 +226,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         lastCompletedId = null
         track = null
         score = null
+        scoreLoading = true
         viewModelScope.launch {
-            val info = withContext(Dispatchers.IO) {
+            try {
+                val info = withContext(Dispatchers.IO) {
                 runCatching {
                     val app = getApplication<Application>()
-                    val name = queryDisplayName(uri)
+                    val name = displayName ?: queryDisplayName(uri)
                     val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: error("无法读取文件")
                     val parsed = com.pixeltune.audio.score.ScoreParser.parse(name, bytes)
@@ -214,7 +244,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     val notes = parsed.tracks.sumOf { it.notes.size }
                     val dur = if (parsed.bpm > 1) parsed.totalBeats * 60.0 / parsed.bpm else 0.0
-                    ScoreTrackInfo(uri, name, label, parsed.bpm, notes, parsed.tracks.size, dur)
+                    val title = parsed.title.ifBlank { name.substringBeforeLast('.') }
+                    ScoreTrackInfo(
+                        uri, name, label, parsed.bpm, notes, parsed.tracks.size, dur,
+                        displayTitle = FileNames.clean(title)
+                    )
                 }.getOrElse { e ->
                     ScoreTrackInfo(
                         uri = uri,
@@ -227,10 +261,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         parseError = e.message ?: "无法解析乐谱"
                     )
                 }
-            }
-            score = info
-            info.fileName.let { name ->
-                runCatching { settings.saveLastSource(uri, name) }
+                }
+                score = info
+                info.fileName.let { name ->
+                    runCatching { settings.saveLastSource(uri, name) }
+                }
+            } finally {
+                scoreLoading = false
             }
         }
     }
@@ -239,7 +276,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     var aiConfig by mutableStateOf(com.pixeltune.app.data.AiConfig())
         private set
+
+    private fun startAiKeepAlive() {
+        runCatching { AiKeepAliveService.start(getApplication()) }
+    }
+
+    private fun stopAiKeepAlive() {
+        runCatching { AiKeepAliveService.stop(getApplication()) }
+    }
+
     var aiBusy by mutableStateOf(false)
+        private set
+    var aiStage by mutableStateOf<String?>(null)
+        private set
+
+    /** 模型实时思考文本（UI 跑马灯用，只保留尾部）。 */
+    var aiReasoning by mutableStateOf("")
+        private set
+    /** 思考总字数（不受尾部截断影响）。 */
+    var aiReasoningTokens by mutableStateOf(0)
         private set
 
     fun saveAiConfig(c: com.pixeltune.app.data.AiConfig) {
@@ -247,32 +302,139 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.saveAi(c) }
     }
 
+    // 视觉模型清单（由用户点「拉取模型」填充，仅内存缓存）
+    var aiModels by mutableStateOf<List<com.pixeltune.app.data.AiScoreClient.AiModel>>(emptyList())
+        private set
+    var aiModelsBusy by mutableStateOf(false)
+        private set
+    var aiModelsError by mutableStateOf<String?>(null)
+        private set
+
+    /** 用当前草稿（地址 / 密钥）拉取 `/v1/models`，供设置页选择。 */
+    fun fetchAiModels(baseUrl: String, apiKey: String, noKey: Boolean, model: String = "") {
+        if (aiModelsBusy) return
+        aiModelsBusy = true
+        aiModelsError = null
+        viewModelScope.launch {
+            val cfg = com.pixeltune.app.data.AiConfig(
+                baseUrl = baseUrl.trim(),
+                model = model.trim().ifBlank { aiConfig.model },
+                apiKey = apiKey.trim(),
+                noKey = noKey,
+                maxTokens = aiConfig.maxTokens,
+                reasoningEffort = aiConfig.reasoningEffort
+            )
+            val r = withContext(Dispatchers.IO) {
+                runCatching { com.pixeltune.app.data.AiScoreClient.listModels(cfg) }
+            }
+            aiModelsBusy = false
+            r.onSuccess { list ->
+                aiModels = list
+                if (list.isEmpty()) aiModelsError = "接口返回了空模型列表"
+            }.onFailure { e ->
+                aiModelsError = e.message ?: "拉取模型清单失败"
+            }
+        }
+    }
+
     var libraryConfig by mutableStateOf(com.pixeltune.app.data.ScoreLibraryConfig())
         private set
 
     fun saveLibraryConfig(c: com.pixeltune.app.data.ScoreLibraryConfig) {
         libraryConfig = c
+        repoTrees = emptyMap()
         viewModelScope.launch { settings.saveScoreLibrary(c) }
+    }
+
+    /** 已配置仓库的目录树缓存，key = 仓库原始行。 */
+    var repoTrees by mutableStateOf<Map<String, RepoTreeState>>(emptyMap())
+        private set
+
+    fun loadRepoTree(spec: String) {
+        val existing = repoTrees[spec]
+        if (existing != null && (existing.busy || existing.browse != null)) return
+        repoTrees = repoTrees + (spec to RepoTreeState(busy = true))
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    com.pixeltune.app.data.RepoScoreLibraryClient.browse(spec, libraryConfig)
+                }
+            }
+            repoTrees = repoTrees + (spec to r.fold(
+                onSuccess = { RepoTreeState(busy = false, browse = it) },
+                onFailure = { RepoTreeState(busy = false, error = it.message ?: "读取仓库失败") }
+            ))
+        }
     }
 
     /** 用视觉大模型识别图片简谱；结果交回调写入校对编辑器。 */
     fun recognizeWithAi(uri: Uri, onResult: (String?, String?) -> Unit) {
         if (aiBusy) return
         aiBusy = true
+        aiStage = "模型正在读谱…"
+        aiReasoning = ""
+        aiReasoningTokens = 0
+        startAiKeepAlive()
         viewModelScope.launch {
             val cfg = aiConfig
-            val r = withContext(Dispatchers.IO) {
-                runCatching {
-                    val app = getApplication<Application>()
-                    val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: error("无法读取图片")
-                    val mime = com.pixeltune.app.data.AiScoreClient.mimeOf(bytes)
-                    com.pixeltune.app.data.AiScoreClient.recognize(bytes, mime, cfg)
+            val r = try {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val app = getApplication<Application>()
+                        val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: error("无法读取图片")
+                        val mime = com.pixeltune.app.data.AiScoreClient.mimeOf(bytes)
+                        com.pixeltune.app.data.AiScoreClient.recognize(bytes, mime, cfg) { reasoning, _, rt, _ ->
+                            aiReasoning = reasoning.takeLast(800)
+                            aiReasoningTokens = rt
+                        }
+                    }
                 }
+            } finally {
+                aiBusy = false
+                aiStage = null
+                stopAiKeepAlive()
             }
-            aiBusy = false
             r.onSuccess { onResult(it, null) }
                 .onFailure { onResult(null, it.message ?: "AI 识谱失败") }
+        }
+    }
+
+    /** 带着图片 + 当前简谱 + 用户修正要求，让模型重出一版。 */
+    fun reviseWithAi(
+        uri: Uri,
+        current: String,
+        instruction: String,
+        onResult: (String?, String?) -> Unit
+    ) {
+        if (aiBusy) return
+        aiBusy = true
+        aiStage = "模型正在按你的要求修正…"
+        aiReasoning = ""
+        aiReasoningTokens = 0
+        startAiKeepAlive()
+        viewModelScope.launch {
+            val cfg = aiConfig
+            val r = try {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val app = getApplication<Application>()
+                        val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: error("无法读取图片")
+                        val mime = com.pixeltune.app.data.AiScoreClient.mimeOf(bytes)
+                        com.pixeltune.app.data.AiScoreClient.revise(bytes, mime, current, instruction, cfg) { reasoning, _, rt, _ ->
+                            aiReasoning = reasoning.takeLast(800)
+                            aiReasoningTokens = rt
+                        }
+                    }
+                }
+            } finally {
+                aiBusy = false
+                aiStage = null
+                stopAiKeepAlive()
+            }
+            r.onSuccess { onResult(it, null) }
+                .onFailure { onResult(null, it.message ?: "AI 修正失败") }
         }
     }
 
@@ -284,12 +446,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         aiBusy = true
+        startAiKeepAlive()
         viewModelScope.launch {
             val cfg = aiConfig
-            val r = withContext(Dispatchers.IO) {
-                runCatching { com.pixeltune.app.data.AiScoreClient.refine(text, cfg) }
+            val r = try {
+                withContext(Dispatchers.IO) {
+                    runCatching { com.pixeltune.app.data.AiScoreClient.refine(text, cfg) }
+                }
+            } finally {
+                aiBusy = false
+                stopAiKeepAlive()
             }
-            aiBusy = false
             r.onSuccess { onResult(it, null) }
                 .onFailure { onResult(null, it.message ?: "AI 整理失败") }
         }
@@ -308,6 +475,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var searchTranslatedTo by mutableStateOf<String?>(null)
         private set
     var downloadingKey by mutableStateOf<String?>(null)
+        private set
+
+    /** 搜索结果预览（null = 未打开）。 */
+    var scorePreview by mutableStateOf<ScorePreviewState?>(null)
         private set
 
     fun updateSearchQuery(q: String) { searchQuery = q }
@@ -369,14 +540,94 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 打开搜索结果预览：下载 MIDI、解析并渲染一段钢琴试听。 */
+    fun openScorePreview(hit: com.pixeltune.app.data.ScoreHit) {
+        scorePreview = ScorePreviewState(hit, busy = true)
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { buildScorePreview(hit) } }
+            r.onSuccess { scorePreview = it }
+                .onFailure {
+                    scorePreview = ScorePreviewState(
+                        hit = hit,
+                        busy = false,
+                        error = it.message ?: "预览生成失败"
+                    )
+                }
+        }
+    }
+
+    fun closeScorePreview() {
+        scorePreview = null
+    }
+
+    /** 确认使用预览过的乐谱（复用已下载的 MIDI，不再重复下载）。 */
+    fun useScorePreview(onDone: (String?) -> Unit) {
+        val state = scorePreview
+        val uri = state?.midiUri
+        if (state == null || uri == null) {
+            onDone(state?.error ?: "预览还没准备好")
+            return
+        }
+        pickScore(uri, displayName = "${state.hit.title}.mid")
+        onDone(null)
+    }
+
+    private fun buildScorePreview(hit: com.pixeltune.app.data.ScoreHit): ScorePreviewState {
+        val app = getApplication<Application>()
+        val dir = File(app.filesDir, "previews").apply { mkdirs() }
+        val key = Integer.toHexString(hit.midiUrl.hashCode())
+        val midiFile = File(dir, "$key.mid")
+        val bytes = com.pixeltune.app.data.ScoreSearchClient.downloadMidi(hit, libraryConfig)
+        midiFile.writeBytes(bytes)
+
+        val parsed = com.pixeltune.audio.score.ScoreParser.parse("preview.mid", bytes)
+        val bpm = parsed.bpm.coerceIn(20.0, 400.0)
+        // 只试听前 12 秒左右，避免为整首大曲目做预览渲染。
+        val maxBeats = (12.0 * bpm / 60.0).coerceIn(4.0, 32.0)
+        val trimmed = parsed.copy(
+            tracks = parsed.tracks.map { track ->
+                track.copy(
+                    notes = track.notes
+                        .filter { it.startBeat < maxBeats }
+                        .map { note ->
+                            note.copy(
+                                durBeats = minOf(note.durBeats, maxBeats - note.startBeat)
+                                    .coerceAtLeast(0.05)
+                            )
+                        }
+                )
+            }
+        )
+        val wavFile = File(dir, "$key.wav")
+        com.pixeltune.audio.score.ReferenceSynth.writeToFile(trimmed, wavFile, 22050)
+
+        val midiUri = androidx.core.content.FileProvider.getUriForFile(
+            app, "${app.packageName}.fileprovider", midiFile
+        )
+        val wavUri = androidx.core.content.FileProvider.getUriForFile(
+            app, "${app.packageName}.fileprovider", wavFile
+        )
+        return ScorePreviewState(
+            hit = hit,
+            busy = false,
+            bpm = bpm,
+            noteCount = parsed.tracks.sumOf { it.notes.size },
+            trackCount = parsed.tracks.size,
+            durationSec = trimmed.totalBeats * 60.0 / bpm,
+            midiUri = midiUri,
+            wavUri = wavUri
+        )
+    }
+
     /** 把编辑后的简谱文本写入文件并进入乐谱导入页。 */
-    fun importJianpuText(text: String, onDone: (Boolean) -> Unit) {
+    fun importJianpuText(text: String, title: String = "", onDone: (Boolean) -> Unit) {
+        val safeTitle = FileNames.clean(title, "AI识谱")
         viewModelScope.launch {
             val uri = withContext(Dispatchers.IO) {
                 runCatching {
                     val app = getApplication<Application>()
                     val dir = File(app.filesDir, "inbox").apply { mkdirs() }
-                    val dest = File(dir, "photo_score.jianpu")
+                    val dest = File(dir, "$safeTitle.jianpu")
                     dest.writeText(text)
                     androidx.core.content.FileProvider.getUriForFile(
                         app, "${app.packageName}.fileprovider", dest
@@ -384,7 +635,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }.getOrNull()
             }
             if (uri != null) {
-                pickScore(uri, displayName = "图片简谱.jianpu")
+                pickScore(uri, displayName = "$safeTitle.jianpu")
                 onDone(true)
             } else onDone(false)
         }
@@ -414,8 +665,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val s = score ?: return
         val p = params
         viewModelScope.launch {
-            val title = s.fileName.substringBeforeLast('.')
-            val id = repo.startScore(s.uri, s.fileName, title, s.formatLabel, p)
+            val title = s.displayTitle.ifBlank {
+                FileNames.titleFromFileName(s.fileName)
+            }
+            val id = repo.startScore(s.uri, s.fileName, FileNames.clean(title), s.formatLabel, p)
             lastCompletedId = id
         }
     }
