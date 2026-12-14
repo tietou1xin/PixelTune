@@ -163,40 +163,48 @@ fun HomeScreen(
                         color = TextSecondary
                     )
                     Spacer(Modifier.height(20.dp))
-                    Button(
-                        onClick = onScorePicked,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Violet,
-                            contentColor = Ink
-                        )
-                    ) {
-                        Icon(Icons.Filled.Piano, null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("从乐谱创建 8-bit", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onScorePicked,
+                            modifier = Modifier.weight(1f).height(64.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Violet,
+                                contentColor = Ink
+                            )
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Filled.Piano, null, Modifier.size(18.dp))
+                                Spacer(Modifier.height(4.dp))
+                                Text("从乐谱创建", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
+                        }
                         Button(
                             onClick = onScoreSearch,
-                            modifier = Modifier.weight(1f).height(46.dp),
+                            modifier = Modifier.weight(1f).height(64.dp),
                             shape = RoundedCornerShape(14.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Surface1, contentColor = Cyan)
                         ) {
-                            Icon(Icons.Filled.Search, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("乐谱搜索", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Filled.Search, null, Modifier.size(18.dp))
+                                Spacer(Modifier.height(4.dp))
+                                Text("乐谱搜索", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
                         }
                         Button(
                             onClick = onImageScore,
-                            modifier = Modifier.weight(1f).height(46.dp),
+                            modifier = Modifier.weight(1f).height(64.dp),
                             shape = RoundedCornerShape(14.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Surface1, contentColor = Cyan)
                         ) {
-                            Icon(Icons.Filled.Image, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("AI 识谱", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Filled.Image, null, Modifier.size(18.dp))
+                                Spacer(Modifier.height(4.dp))
+                                Text("AI 识谱", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
                         }
                     }
                 }
