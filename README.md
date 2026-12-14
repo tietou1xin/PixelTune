@@ -78,7 +78,15 @@ cd android
 ```
 
 需要 JDK 17 与 Android SDK（platform 35、build-tools 35.0.0）。`android/local.properties` 里的
-`sdk.dir` 指向本机 SDK 路径。
+`sdk.dir` 指向本机 SDK 路径；该文件与下面这些本机配置都不会提交到 Git。
+
+可选：给 debug 构建注入本机默认的 AI 接口（release 构建默认留空，由用户自己在应用内填写）：
+
+```properties
+# android/local.properties
+pixeltune.aiBase=http://<网关地址>/v1/chat/completions
+pixeltune.aiModel=<模型 ID>
+```
 
 ### 命令行转换（无需设备）
 

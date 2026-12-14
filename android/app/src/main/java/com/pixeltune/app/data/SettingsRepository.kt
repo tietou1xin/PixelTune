@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pixeltune.app.BuildConfig
 import com.pixeltune.audio.model.ChipStyle
 import com.pixeltune.audio.model.QualityPreset
 import kotlinx.coroutines.flow.Flow
@@ -46,9 +47,10 @@ data class AiConfig(
     companion object {
         const val DEFAULT_MAX_TOKENS = 0
         const val DEFAULT_REASONING = "low"
-        // Magpie（局域网 OpenAI 兼容网关）
-        const val DEFAULT_BASE = "http://192.168.50.123:3425/v1/chat/completions"
-        const val DEFAULT_MODEL = "group/auto-deepseek-v4-1-flash"
+        // 默认接口地址/模型：debug 构建由 android/local.properties 注入，release 为空。
+        // 这样内网网关、自建模型路由不会进入公开仓库和发布包。
+        val DEFAULT_BASE: String = BuildConfig.AI_DEFAULT_BASE
+        val DEFAULT_MODEL: String = BuildConfig.AI_DEFAULT_MODEL
 
         // DeepSeek 官方 API（是否支持图片取决于所选模型，可用「拉取模型」查看）
         const val DEEPSEEK_BASE = "https://api.deepseek.com/v1/chat/completions"

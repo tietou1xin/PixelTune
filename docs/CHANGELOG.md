@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### 2026-12-14 — 本机开发配置移出代码（准备开源）
+
+**变更**
+- AI 接口默认地址/模型不再硬编码在 `SettingsRepository.kt`，改由 `android/local.properties`
+  中的 `pixeltune.aiBase` / `pixeltune.aiModel` 注入（仅 debug 构建）。
+- release 构建的默认值为空，由用户在应用内自行填写；「Magpie」预设按钮只在 debug 构建显示。
+- README 补充本机配置说明；新增 GitHub Actions CI（单元测试 + Debug APK 构建）。
+
 ### 2026-12-14 — v1.6.4：最近转换自适应数量
 
 **调整**

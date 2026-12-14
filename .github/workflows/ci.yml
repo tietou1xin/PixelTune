@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      # GitHub 托管 runner 自带 Android SDK（ANDROID_HOME / ANDROID_SDK_ROOT 已设置）。
+      - name: 单元测试（audioengine + app）
+        working-directory: android
+        run: ./gradlew test --no-daemon
+
+      - name: 构建 Debug APK
+        working-directory: android
+        run: ./gradlew :app:assembleDebug --no-daemon

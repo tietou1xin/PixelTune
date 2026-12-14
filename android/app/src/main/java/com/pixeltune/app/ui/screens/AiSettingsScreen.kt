@@ -162,9 +162,12 @@ fun AiSettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                PresetButton("Magpie") {
-                    base = AiConfig.DEFAULT_BASE
-                    model = AiConfig.DEFAULT_MODEL
+                if (AiConfig.DEFAULT_BASE.isNotBlank()) {
+                    // 只有 debug 构建（local.properties 已配置）才显示本机网关预设。
+                    PresetButton("Magpie") {
+                        base = AiConfig.DEFAULT_BASE
+                        model = AiConfig.DEFAULT_MODEL
+                    }
                 }
                 PresetButton("DeepSeek 官方") {
                     base = AiConfig.DEEPSEEK_BASE
@@ -273,7 +276,7 @@ fun AiSettingsScreen(
                     value = model, onValueChange = { model = it },
                     label = { Text("模型 ID") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("group/auto-deepseek-v4-1-flash") },
+                    placeholder = { Text("deepseek-chat / gpt-4o …") },
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
                 )
                 if (selected != null) {
