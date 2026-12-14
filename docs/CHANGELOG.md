@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### 2026-12-15 — v1.6.5：密钥保护与发布准备
+
+**安全**
+- 明文 HTTP 仅允许 localhost / 局域网主机：公网地址若用 `http://` 会直接报错并提示改用 https，
+  避免视觉模型的 API Key 被明文发往任意服务（`AiScoreClient.requireSafeUrl`，含单元测试）。
+- DataStore（API Key、乐谱库 token）排除在云备份与换机迁移之外：
+  新增 `res/xml/data_extraction_rules.xml`（API 31+）与 `res/xml/backup_rules.xml`（API 26–30），
+  转换历史仍可正常备份。
+
+**构建/分发**
+- 版本 `versionCode=10605`、`versionName=1.6.5`。
+- GitHub Releases 附 release/debug APK；README 改为从 Releases 下载。
+- `docs/PRIVACY.md` 同步备份与明文 HTTP 的说明。
+
 ### 2026-12-14 — 本机开发配置移出代码（准备开源）
 
 **变更**

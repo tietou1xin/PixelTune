@@ -208,4 +208,38 @@ class AiScoreClientTest {
         assertEquals(4, AiScoreClient.estimateTokens("简谱识别"))
         assertTrue(AiScoreClient.estimateTokens("hello world") in 2..4)
     }
+
+    @Test
+    fun `cleartext is allowed for local and LAN hosts`() {
+        listOf(
+            "http://127.0.0.1:11434/v1/chat/completions",
+            "http://localhost:1234/v1",
+            "http://192.168.50.123:3425/v1/chat/completions",
+            "http://10.0.0.8/v1",
+            "http://172.16.3.4/v1",
+            "http://[::1]:8080/v1",
+            "http://studio.local/v1"
+        ).forEach { AiScoreClient.requireSafeUrl(it) }
+        // https 一律放行
+        AiScoreClient.requireSafeUrl("https://api.openai.com/v1/chat/completions")
+        AiScoreClient.requireSafeUrl("https://gitee.com/x/y/raw/main/catalog.json")
+    }
+
+    @Test
+    fun `cleartext to public host is rejected`() {
+        listOf(
+            "http://api.example.com/v1/chat/completions",
+            "http://8.8.8.8/v1",
+            "http://192.169.1.1/v1",
+            "http://172.32.0.1/v1"
+        ).forEach { url ->
+            var thrown = false
+            try {
+                AiScoreClient.requireSafeUrl(url)
+            } catch (e: AiScoreClient.AiException) {
+                thrown = true
+            }
+            assertTrue("应拒绝明文公网地址: $url", thrown)
+        }
+    }
 }

@@ -273,6 +273,44 @@ object AiScoreClient {
             "localhost" in b || "127.0.0.1" in b
     }
 
+    /**
+     * 明文 HTTP 只允许本机 / 局域网地址。
+     *
+     * `android:usesCleartextTraffic="true"` 是为了支持局域网 Ollama / LM Studio；
+     * 但 API Key 不能因此被发往任意公网 HTTP 服务，所以公网地址必须使用 https。
+     */
+    fun requireSafeUrl(url: String) {
+        val parsed = try {
+            URL(url.trim())
+        } catch (e: Exception) {
+            throw AiException("接口地址无效：$url", e)
+        }
+        if (!parsed.protocol.equals("http", ignoreCase = true)) return
+        val host = parsed.host?.lowercase().orEmpty()
+        if (host.isBlank()) throw AiException("接口地址缺少主机名：$url")
+        if (!isLocalHttpHost(host)) {
+            throw AiException("为保护 API Key，明文 HTTP 只能用于 localhost 或局域网地址；公网接口请改用 https。")
+        }
+    }
+
+    /** localhost / 回环 / 私有网段 / mDNS 才算局域网主机。 */
+    fun isLocalHttpHost(host: String): Boolean {
+        val h = host.trim().removePrefix("[").removeSuffix("]").lowercase()
+        if (h == "localhost" || h.endsWith(".local") || h == "::1") return true
+        val parts = h.split(".")
+        if (parts.size != 4) return false
+        val octets = parts.map { it.toIntOrNull() ?: return false }
+        if (octets.any { it !in 0..255 }) return false
+        val a = octets[0]
+        val b = octets[1]
+        return a == 127 ||                     // 回环
+            a == 10 ||                          // 10.0.0.0/8
+            (a == 192 && b == 168) ||           // 192.168.0.0/16
+            (a == 172 && b in 16..31) ||        // 172.16.0.0/12
+            (a == 169 && b == 254) ||           // 链路本地
+            (a == 100 && b in 64..127)          // 运营商 NAT（部分家庭网关）
+    }
+
     private fun isProtocolUnsupported(message: String?): Boolean {
         val m = message?.lowercase().orEmpty()
         return "404" in m || "405" in m || "not found" in m || "unknown" in m ||
@@ -963,6 +1001,7 @@ object AiScoreClient {
         openAt(cfg.baseUrl, cfg)
 
     private fun openAt(url: String, cfg: AiConfig): HttpURLConnection {
+        requireSafeUrl(url)
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.connectTimeout = 15000
@@ -997,6 +1036,7 @@ object AiScoreClient {
     }
 
     private fun get(url: String, cfg: AiConfig): Pair<Int, String> {
+        requireSafeUrl(url)
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.requestMethod = "GET"
         conn.connectTimeout = 10000

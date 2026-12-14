@@ -15,11 +15,10 @@ C64 SID、PICO-8、PC-98 FM 八种音源，最后导出 WAV。
 
 ### 1. 安装 APK
 
-```
-dist/PixelTune-1.6.4-release.apk
-```
+从 [Releases](https://github.com/tietou1xin/PixelTune/releases/latest) 下载最新的
+`PixelTune-x.y.z-release.apk`（仓库不跟踪 APK 构建产物，需要自行构建时见下文）。
 
-`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10604`。当前 release 包使用 debug 签名，
+`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10605`。当前 release 包使用 debug 签名，
 仅供安装测试；上架前需要替换为生产 keystore（见 `docs/DEVELOPMENT_PLAN.md`）。
 
 ### 2. 使用流程
@@ -170,13 +169,14 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装、Gi
 
 ---
 
-## 构建产物（2026-12-13）
+## 构建产物（2026-12-15）
 
-| 文件 | 大小 | SHA-256 |
+| 文件 | 大小 | SHA-256（见 `dist/SHA256SUMS.txt`） |
 | --- | --- | --- |
-| `dist/PixelTune-1.6.4-release.apk` | 13MB | 见 `dist/SHA256SUMS.txt` |
-| `dist/PixelTune-1.6.4-debug.apk` | 20MB | 见 `dist/SHA256SUMS.txt` |
+| `PixelTune-1.6.5-release.apk` | 14MB | `c34eebef…c823de7` |
+| `PixelTune-1.6.5-debug.apk` | 21MB | `d4b22ba8…f90ec6b` |
 
+APK 只作为 [Releases](https://github.com/tietou1xin/PixelTune/releases) 附件分发，不提交进 Git。
 `apksigner verify` 通过；release 包当前使用 debug keystore 签名，仅供安装测试。
 
 示例输出（引擎真实产物，可直接试听）：
@@ -189,6 +189,7 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装、Gi
 - **项目代码**：MIT License，见 [LICENSE](LICENSE)（作者 ixin）。
 - **音频处理**：全程本地完成，不上传音频（见 `docs/PRIVACY.md`）。
 - **图片识谱**：可选联网功能，只有你确认后才会把图片发送到自建网关或第三方模型；模型服务受其自身条款约束。
+  明文 HTTP 仅允许 localhost / 局域网地址，公网接口必须用 https；API Key 存在本机 DataStore，不进入云备份或换机迁移。
 - **乐谱内容**：内置/远程乐谱库只接入公有领域（PD）或 CC0 内容；用户自行导入的乐谱需自行确认版权。
 - **第三方依赖**：Apache-2.0 / 系统 API 为主，完整清单见 `docs/LICENSES.md`。
 - **测试素材**：真实录音来自 Wikimedia Commons 的自由许可文件，仅用于本地评测，不随产品分发。

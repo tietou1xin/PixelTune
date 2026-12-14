@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 及以下（API 26–30）备份规则：同上，排除 DataStore 中的密钥/令牌。 -->
+<full-backup-content>
+    <exclude domain="file" path="datastore/" />
+</full-backup-content>

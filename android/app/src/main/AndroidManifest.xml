@@ -9,10 +9,13 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
-    <!-- 局域网视觉模型（Ollama / LM Studio / Magpie）常用 HTTP；仅访问用户配置的地址。 -->
+    <!-- 局域网视觉模型（Ollama / LM Studio / Magpie）常用 HTTP；仅访问用户配置的地址。
+         公网明文 HTTP 在 AiScoreClient.requireSafeUrl 中被拒绝，避免 API Key 被明文发送。 -->
     <application
         android:name=".PixelTuneApp"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
