@@ -81,9 +81,6 @@ fun AppNav(vm: MainViewModel, startUri: Uri? = null) {
         composable(Routes.HOME) {
             HomeScreen(
                 vm = vm,
-                onTrackPicked = {
-                    nav.navigate(Routes.IMPORT)
-                },
                 onOpenPreview = { id -> nav.navigate(Routes.preview(id)) },
                 onOpenHistory = { nav.navigate(Routes.HISTORY) },
                 onScorePicked = { nav.navigate(Routes.SCORE_IMPORT) },

@@ -1,8 +1,5 @@
 package com.pixeltune.app.ui.screens
 
-import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Piano
 import androidx.compose.material.icons.filled.Search
@@ -54,9 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import com.pixeltune.app.MainViewModel
-import com.pixeltune.app.ui.Routes
 import com.pixeltune.app.ui.components.PixelBackdrop
 import com.pixeltune.app.ui.components.PixelBadge
 import com.pixeltune.app.ui.components.PixelLogo
@@ -77,7 +71,6 @@ import com.pixeltune.audio.model.ChipStyle
 @Composable
 fun HomeScreen(
     vm: MainViewModel,
-    onTrackPicked: () -> Unit,
     onOpenPreview: (Long) -> Unit,
     onOpenHistory: () -> Unit,
     onScorePicked: () -> Unit = {},
@@ -91,20 +84,6 @@ fun HomeScreen(
         }.getOrNull() ?: "1.4.5"
     }
     val history by vm.history.collectAsState()
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-            vm.pickTrack(uri)
-            onTrackPicked()
-        }
-    }
-
 
     Box(modifier = Modifier.fillMaxSize().background(Ink)) {
         PixelBackdrop()
@@ -279,13 +258,6 @@ fun HomeScreen(
 
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { launcher.launch(arrayOf("audio/*")) }) {
-                    Text(
-                        "音频转换（实验性）",
-                        color = TextSecondary,
-                        fontSize = 11.sp
-                    )
-                }
                 Spacer(Modifier.weight(1f))
                 Text(
                     "v$appVersion · ixin · MIT",

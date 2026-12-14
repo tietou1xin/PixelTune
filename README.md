@@ -2,8 +2,8 @@
 
 把音乐在手机本地重新编曲、合成为 **8-bit / Chiptune 芯片音乐** 的 Android 应用。
 
-主路径是**乐谱输入**（MIDI / MusicXML / 简谱），音高和节奏 100% 精确；也支持导入普通音频自动转录
-（实验性，适合旋律清晰的曲目）。引擎会分析 BPM、节拍、旋律、低音、和弦与鼓点，再把它们重新编排到
+主路径是**乐谱输入**（MIDI / MusicXML / 简谱），音高和节奏 100% 精确。
+音频自动转录入口已移除（实验代码保留，不再在界面展示）。引擎会分析 BPM、节拍、旋律、低音、和弦与鼓点，再把它们重新编排到
 芯片声道上，用带限波表 / FM 合成器重新演奏。支持 NES、Game Boy、Arcade、Retro Synth、MSX、
 C64 SID、PICO-8、PC-98 FM 八种音源，最后导出 WAV。
 
@@ -16,10 +16,10 @@ C64 SID、PICO-8、PC-98 FM 八种音源，最后导出 WAV。
 ### 1. 安装 APK
 
 ```
-dist/PixelTune-1.6.2-release.apk
+dist/PixelTune-1.6.3-release.apk
 ```
 
-`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10602`。当前 release 包使用 debug 签名，
+`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10603`。当前 release 包使用 debug 签名，
 仅供安装测试；上架前需要替换为生产 keystore（见 `docs/DEVELOPMENT_PLAN.md`）。
 
 ### 2. 使用流程
@@ -42,11 +42,6 @@ dist/PixelTune-1.6.2-release.apk
 6. 试听页 A/B 对比「原曲」与 8-bit 结果，查看 BPM、调性、旋律置信度。
    - 音频输入播放原音频；乐谱输入播放转换时生成的**钢琴参考音轨**（乐谱没有原始录音）。
 7. 导出 WAV 到任意文件夹，或直接系统分享。
-
-**辅助路径（音频）**
-
-首页底部「音频转换（实验性）」→ 选择 MP3 / AAC / FLAC / WAV / OGG → 自动转录 → 转换。
-仅建议旋律清晰的曲目；密集混音的旋律保真有限（见“已知限制”）。
 
 **可选：大模型识谱（v1.5 起支持流式思考、tokens 计数与按意见修正）**
 
@@ -154,7 +149,7 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装、Gi
 
 ## 已知限制
 
-1. **音频自动转录有上限**：密集流行混音旋律保真约 65–72%（v1.4 谐波抵消后真机达到 85%），仍是实验性入口。
+1. **音频自动转录入口已移除**：密集混音转录质量不足以作为正式功能；内部实验代码暂时保留。
 2. **复杂混音**：失真吉他与旋律同音区时（摇滚/金属），旋律准确率约 70%。
 3. **调性检测**：相对大调/小调天然歧义，UI 标注“推测”；“调性吸附”默认关闭。
 4. **不做音源分离**：没有 Demucs 类模型，密集复调段落只能保留最显著的一条旋律线。
@@ -171,8 +166,8 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装、Gi
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `dist/PixelTune-1.6.2-release.apk` | 13MB | 见 `dist/SHA256SUMS.txt` |
-| `dist/PixelTune-1.6.2-debug.apk` | 20MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.6.3-release.apk` | 13MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.6.3-debug.apk` | 20MB | 见 `dist/SHA256SUMS.txt` |
 
 `apksigner verify` 通过；release 包当前使用 debug keystore 签名，仅供安装测试。
 
