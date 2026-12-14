@@ -222,7 +222,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- 乐谱导入 ----------------
 
-    fun pickScore(uri: Uri, displayName: String? = null) {
+    fun pickScore(uri: Uri, displayName: String? = null, preferredTitle: String? = null) {
         lastCompletedId = null
         track = null
         score = null
@@ -244,7 +244,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     val notes = parsed.tracks.sumOf { it.notes.size }
                     val dur = if (parsed.bpm > 1) parsed.totalBeats * 60.0 / parsed.bpm else 0.0
-                    val title = parsed.title.ifBlank { name.substringBeforeLast('.') }
+                    val title = preferredTitle?.trim()?.takeIf { it.isNotBlank() }
+                        ?: parsed.title.ifBlank { name.substringBeforeLast('.') }
                     ScoreTrackInfo(
                         uri, name, label, parsed.bpm, notes, parsed.tracks.size, dur,
                         displayTitle = FileNames.clean(title)
@@ -350,14 +351,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var repoTrees by mutableStateOf<Map<String, RepoTreeState>>(emptyMap())
         private set
 
-    fun loadRepoTree(spec: String) {
+    fun loadRepoTree(spec: String, forceRefresh: Boolean = false) {
         val existing = repoTrees[spec]
-        if (existing != null && (existing.busy || existing.browse != null)) return
+        if (!forceRefresh && existing != null && (existing.busy || existing.browse != null)) return
         repoTrees = repoTrees + (spec to RepoTreeState(busy = true))
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
                 runCatching {
-                    com.pixeltune.app.data.RepoScoreLibraryClient.browse(spec, libraryConfig)
+                    val app = getApplication<Application>()
+                    com.pixeltune.app.data.RepoScoreLibraryClient.browse(
+                        spec, libraryConfig,
+                        cacheDir = File(app.filesDir, "repo_index"),
+                        forceRefresh = forceRefresh
+                    )
                 }
             }
             repoTrees = repoTrees + (spec to r.fold(
@@ -495,7 +501,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchError = null
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
-                runCatching { com.pixeltune.app.data.ScoreSearchClient.searchSmart(query, libraryConfig) }
+                runCatching {
+                    val app = getApplication<Application>()
+                    com.pixeltune.app.data.ScoreSearchClient.searchSmart(
+                        query, libraryConfig, File(app.filesDir, "repo_index")
+                    )
+                }
             }
             searching = false
             r.onSuccess { out ->
@@ -532,7 +543,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             downloadingKey = null
             result.onSuccess { uri ->
-                pickScore(uri, displayName = "${hit.title}.mid")
+                pickScore(uri, displayName = "${hit.title}.mid", preferredTitle = hit.title)
                 onDone(null)
             }.onFailure {
                 onDone(it.message ?: "乐谱下载失败，请重试")
@@ -568,7 +579,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             onDone(state?.error ?: "预览还没准备好")
             return
         }
-        pickScore(uri, displayName = "${state.hit.title}.mid")
+        pickScore(uri, displayName = "${state.hit.title}.mid", preferredTitle = state.hit.title)
         onDone(null)
     }
 
@@ -635,7 +646,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }.getOrNull()
             }
             if (uri != null) {
-                pickScore(uri, displayName = "$safeTitle.jianpu")
+                pickScore(uri, displayName = "$safeTitle.jianpu", preferredTitle = safeTitle)
                 onDone(true)
             } else onDone(false)
         }

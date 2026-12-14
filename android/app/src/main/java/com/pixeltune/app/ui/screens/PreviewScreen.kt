@@ -221,7 +221,7 @@ fun PreviewScreen(
             )
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PixelBadge(styleLabel(e?.style ?: "NES_CLASSIC"), Violet)
+                e?.let { PixelBadge(styleLabel(it.style), Violet) }
                 if (e?.status == "COMPLETED") PixelBadge("WAV 就绪", Cyan)
             }
 

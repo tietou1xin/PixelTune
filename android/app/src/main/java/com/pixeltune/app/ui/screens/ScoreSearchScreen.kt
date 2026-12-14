@@ -79,6 +79,8 @@ fun ScoreSearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     var actionError by remember { mutableStateOf<String?>(null) }
     var showLibrarySettings by remember { mutableStateOf(false) }
+    var visibleCount by remember { mutableStateOf(20) }
+    LaunchedEffect(vm.searchResults) { visibleCount = 20 }
 
     Scaffold(
         containerColor = Ink,
@@ -218,7 +220,7 @@ fun ScoreSearchScreen(
                         }
                     }
                 }
-                items(vm.searchResults, key = { it.midiUrl }) { hit ->
+                items(vm.searchResults.take(visibleCount), key = { it.midiUrl }) { hit ->
                     val busy = vm.downloadingKey == hit.midiUrl
                     SurfaceCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -260,6 +262,23 @@ fun ScoreSearchScreen(
                                     Text("预览", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
+                        }
+                    }
+                }
+                if (vm.searchResults.size > visibleCount) {
+                    item {
+                        Button(
+                            onClick = { visibleCount += 20 },
+                            modifier = Modifier.fillMaxWidth().height(44.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Surface2, contentColor = Cyan
+                            )
+                        ) {
+                            Text(
+                                "加载更多（还剩 ${vm.searchResults.size - visibleCount} 条）",
+                                fontSize = 13.sp
+                            )
                         }
                     }
                 }
@@ -463,6 +482,7 @@ private fun RepoDirectoryCard(vm: MainViewModel, spec: String) {
     val state = vm.repoTrees[spec]
     var expanded by remember { mutableStateOf(false) }
     var path by remember { mutableStateOf("") }
+    var shown by remember(path) { mutableStateOf(60) }
     val repo = remember(spec) { RepoScoreLibraryClient.parseRepo(spec) }
     val hostLabel = if (repo?.host == RepoScoreLibraryClient.Host.GITEE) "Gitee" else "GitHub"
     val label = repo?.let { "$hostLabel · ${it.owner}/${it.name}" } ?: spec
@@ -502,6 +522,18 @@ private fun RepoDirectoryCard(vm: MainViewModel, spec: String) {
                 CircularProgressIndicator(Modifier.size(18.dp), color = Cyan, strokeWidth = 2.dp)
             } else {
                 Text(if (expanded) "收起" else "展开", color = Cyan, fontSize = 12.sp)
+                if (state?.browse != null) {
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "刷新",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { vm.loadRepoTree(spec, forceRefresh = true) }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
             }
         }
 
@@ -567,7 +599,7 @@ private fun RepoDirectoryCard(vm: MainViewModel, spec: String) {
                             )
                         }
                     }
-                    dir.files.take(100).forEach { file ->
+                    dir.files.take(shown).forEach { file ->
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -596,12 +628,17 @@ private fun RepoDirectoryCard(vm: MainViewModel, spec: String) {
                             }
                         }
                     }
-                    if (dir.files.size > 100) {
-                        Text(
-                            "仅显示前 100 个，继续用关键词搜索。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
-                        )
+                    if (dir.files.size > shown) {
+                        Button(
+                            onClick = { shown += 60 },
+                            modifier = Modifier.fillMaxWidth().height(38.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Surface2, contentColor = Cyan
+                            )
+                        ) {
+                            Text("加载更多（还剩 ${dir.files.size - shown} 个）", fontSize = 12.sp)
+                        }
                     }
                     if (dir.dirs.isEmpty() && dir.files.isEmpty()) {
                         Text("该目录没有 MIDI", style = MaterialTheme.typography.bodySmall, color = TextSecondary)

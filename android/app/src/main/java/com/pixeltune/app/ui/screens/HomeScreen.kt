@@ -158,7 +158,7 @@ fun HomeScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "导入 MIDI 或简谱，用 NES 的脉冲波、三角波和噪声通道重新编曲演奏。乐谱音高精确，成品立刻听得出原曲。",
+                        "导入 MIDI 或简谱，用芯片音源的脉冲波、波表和噪声通道重新编曲演奏。乐谱音高精确，成品立刻听得出原曲。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -276,7 +276,7 @@ fun HomeScreen(
 
             Spacer(Modifier.height(14.dp))
             Text(
-                "PixelTune v$appVersion · 作者 ixin",
+                "PixelTune v$appVersion · 作者 ixin · MIT License",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSecondary
             )

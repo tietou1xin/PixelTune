@@ -21,6 +21,7 @@ object Exporter {
     fun share(context: Context, file: File, displayName: String = file.name) {
         // 分享前复制成友好文件名：内部文件名是 pixeltune_<id>.wav，不能直接给用户看。
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
+        dir.listFiles()?.forEach { runCatching { it.delete() } }
         val out = File(dir, FileNames.withWav(displayName))
         file.copyTo(out, overwrite = true)
         val uri = FileProvider.getUriForFile(

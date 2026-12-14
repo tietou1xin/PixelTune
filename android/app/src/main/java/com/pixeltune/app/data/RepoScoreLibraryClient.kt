@@ -7,6 +7,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.io.File
 
 /**
  * GitHub / Gitee 仓库乐谱库。
@@ -23,6 +24,7 @@ object RepoScoreLibraryClient {
     private const val UA = "PixelTune/1.5"
     private const val CACHE_TTL_MS = 60 * 60 * 1000L
     private const val MAX_FILES = 8000
+    private const val DISK_TTL_MS = 7L * 24 * 60 * 60 * 1000
 
     enum class Host { GITHUB, GITEE }
 
@@ -66,9 +68,14 @@ object RepoScoreLibraryClient {
     data class RepoBrowse(val repo: Repo, val root: RepoDir)
 
     /** 读取仓库目录树（只保留含 MIDI 的目录）。 */
-    fun browse(spec: String, cfg: ScoreLibraryConfig): RepoBrowse {
+    fun browse(
+        spec: String,
+        cfg: ScoreLibraryConfig,
+        cacheDir: File? = null,
+        forceRefresh: Boolean = false
+    ): RepoBrowse {
         val repo = parseRepo(spec) ?: throw NetworkException("仓库地址无效")
-        val entries = load(repo, cfg.token)
+        val entries = load(repo, cfg.token, cacheDir, forceRefresh)
         return RepoBrowse(repo, buildTree(repo, entries, cfg.token))
     }
 
@@ -120,7 +127,13 @@ object RepoScoreLibraryClient {
 
     class NetworkException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-    fun search(query: String, cfg: ScoreLibraryConfig, limit: Int = 40): Result {
+    fun search(
+        query: String,
+        cfg: ScoreLibraryConfig,
+        limit: Int = 200,
+        cacheDir: File? = null,
+        forceRefresh: Boolean = false
+    ): Result {
         val q = query.trim()
         if (q.isEmpty()) return Result(emptyList(), emptyList())
         val repos = parseRepos(cfg.repos)
@@ -132,7 +145,7 @@ object RepoScoreLibraryClient {
         val ranked = ArrayList<Pair<Int, ScoreHit>>()
         for (repo in repos) {
             val entries = try {
-                load(repo, cfg.token)
+                load(repo, cfg.token, cacheDir, forceRefresh)
             } catch (e: Exception) {
                 warnings.add("${repo.label}：${e.message ?: "不可用"}")
                 continue
@@ -247,10 +260,37 @@ object RepoScoreLibraryClient {
         return Repo(host, owner, name, branch)
     }
 
-    private fun load(repo: Repo, token: String): List<Entry> {
+    private fun load(
+        repo: Repo,
+        token: String,
+        cacheDir: File?,
+        forceRefresh: Boolean
+    ): List<Entry> {
         val key = "${repo.host}/${repo.owner}/${repo.name}@${repo.branch.orEmpty()}#${token.hashCode()}"
-        cache[key]?.takeIf { System.currentTimeMillis() - it.at < CACHE_TTL_MS }?.let { return it.entries }
-        val (branch, paths) = listFiles(repo, token)
+        if (forceRefresh) cache.remove(key)
+        cache[key]?.takeIf { System.currentTimeMillis() - it.at < DISK_TTL_MS }?.let { return it.entries }
+        cacheDir?.let { dir ->
+            val file = diskFile(dir, key)
+            if (file != null && file.exists()) {
+                val loaded = runCatching { readDisk(file) }.getOrNull()
+                if (loaded != null && System.currentTimeMillis() - loaded.at < DISK_TTL_MS) {
+                    cache[key] = loaded
+                    return loaded.entries
+                }
+            }
+        }
+        val (branch, paths) = try {
+            listFiles(repo, token)
+        } catch (e: Exception) {
+            // 手动刷新失败时，继续用旧缓存，避免目录直接消失。
+            val stale = cacheDir?.let { dir -> diskFile(dir, key)?.takeIf { it.exists() } }
+                ?.let { file -> runCatching { readDisk(file) }.getOrNull() }
+            if (stale != null && stale.entries.isNotEmpty()) {
+                cache[key] = stale
+                return stale.entries
+            }
+            throw e
+        }
         val midis = paths
             .filter { it.lowercase().endsWith(".mid") || it.lowercase().endsWith(".midi") }
             .distinct()
@@ -269,8 +309,59 @@ object RepoScoreLibraryClient {
                 branch = branch
             )
         }
-        cache[key] = Cache(System.currentTimeMillis(), entries)
+        val stamped = Cache(System.currentTimeMillis(), entries)
+        cache[key] = stamped
+        if (cacheDir != null) {
+            runCatching {
+                cacheDir.mkdirs()
+                diskFile(cacheDir, key)?.writeText(serialize(stamped))
+            }
+        }
         return entries
+    }
+
+    private fun diskFile(dir: File, key: String): File? {
+        val safe = key.replace(Regex("[^A-Za-z0-9_.-]"), "_").take(80)
+        return File(dir, "$safe.json")
+    }
+
+    private fun serialize(cache: Cache): String {
+        val arr = JSONArray()
+        for (e in cache.entries) {
+            arr.put(
+                JSONObject()
+                    .put("path", e.path)
+                    .put("title", e.title)
+                    .put("composer", e.composer)
+                    .put("license", e.license)
+                    .put("url", e.url)
+                    .put("branch", e.branch)
+            )
+        }
+        return JSONObject()
+            .put("savedAt", cache.at)
+            .put("entries", arr)
+            .toString()
+    }
+
+    private fun readDisk(file: File): Cache {
+        val root = JSONObject(file.readText())
+        val arr = root.optJSONArray("entries") ?: JSONArray()
+        val out = ArrayList<Entry>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(
+                Entry(
+                    path = o.optString("path"),
+                    title = o.optString("title"),
+                    composer = o.optString("composer"),
+                    license = o.optString("license"),
+                    url = o.optString("url"),
+                    branch = o.optString("branch")
+                )
+            )
+        }
+        return Cache(root.optLong("savedAt"), out)
     }
 
     private fun listFiles(repo: Repo, token: String): Pair<String, List<String>> {

@@ -120,7 +120,7 @@ fun ExportScreen(
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PixelBadge("WAV · 44.1kHz · 16bit", Cyan)
-                PixelBadge(styleLabel(e?.style ?: "NES_CLASSIC"), Violet)
+                e?.let { PixelBadge(styleLabel(it.style), Violet) }
             }
 
             Spacer(Modifier.height(22.dp))

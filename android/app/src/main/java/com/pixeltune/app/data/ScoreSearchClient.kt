@@ -18,7 +18,11 @@ object ScoreSearchClient {
         val warnings: List<String> = emptyList()
     )
 
-    fun searchSmart(query: String, library: ScoreLibraryConfig): Result {
+    fun searchSmart(
+        query: String,
+        library: ScoreLibraryConfig,
+        cacheDir: java.io.File? = null
+    ): Result {
         val q = query.trim()
         if (q.isEmpty()) return Result(emptyList(), null, false)
         val candidates = MutopiaClient.expandQuery(q).ifEmpty { listOf(q) }
@@ -28,10 +32,10 @@ object ScoreSearchClient {
         if (library.enabled) {
             if (library.repos.isNotBlank()) {
                 for (c in candidates) {
-                    val out = RepoScoreLibraryClient.search(c, library)
+                    val out = RepoScoreLibraryClient.search(c, library, cacheDir = cacheDir)
                     if (out.hits.isNotEmpty()) {
                         return Result(
-                            hits = out.hits.take(40),
+                            hits = out.hits.take(200),
                             usedQuery = c.takeIf { it != q },
                             translated = false,
                             warnings = warnings + out.warnings

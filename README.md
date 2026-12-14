@@ -4,7 +4,8 @@
 
 主路径是**乐谱输入**（MIDI / MusicXML / 简谱），音高和节奏 100% 精确；也支持导入普通音频自动转录
 （实验性，适合旋律清晰的曲目）。引擎会分析 BPM、节拍、旋律、低音、和弦与鼓点，再把它们重新编排到
-NES 的四个声道（Pulse ×2 / Triangle / Noise）上，用带限波表的芯片合成器重新演奏，最后导出 WAV。
+芯片声道上，用带限波表 / FM 合成器重新演奏。支持 NES、Game Boy、Arcade、Retro Synth、MSX、
+C64 SID、PICO-8、PC-98 FM 八种音源，最后导出 WAV。
 
 ---
 
@@ -13,10 +14,10 @@ NES 的四个声道（Pulse ×2 / Triangle / Noise）上，用带限波表的芯
 ### 1. 安装 APK
 
 ```
-dist/PixelTune-1.5.0-release.apk
+dist/PixelTune-1.5.1-release.apk
 ```
 
-`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10500`。当前 release 包使用 debug 签名，
+`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10501`。当前 release 包使用 debug 签名，
 仅供安装测试；上架前需要替换为生产 keystore（见 `docs/DEVELOPMENT_PLAN.md`）。
 
 ### 2. 使用流程
@@ -27,23 +28,14 @@ dist/PixelTune-1.5.0-release.apk
 2. 也可以通过「乐谱搜索」检索 Mutopia 公有领域曲库，或「AI 识谱」选图交给视觉大模型识别后校对。
    搜索结果点开可先试听约 12 秒钢琴预览、确认曲目后再导入。
    当前搜索来源：
-   - **Mutopia Project**（默认，当前网络稳定可达；古典/民谣）；
-   - **Gitee 乐谱库**（可选，搜索页右上角设置 catalog.json / midi/ 地址与令牌；配置后优先使用）。
-     只应镜像公有领域 / CC0 曲谱；不接入版权流行曲。
-
-   自建 Gitee 镜像（在能访问 GitHub 的电脑上运行一次）：
-
-   ```bash
-   python3 tools/mirror_scores_to_gitee.py --out ~/pixeltune-scores
-   cd ~/pixeltune-scores
-   git init -b main && git add . && git commit -m "public domain scores"
-   git remote add origin https://gitee.com/<你>/pixeltune-scores.git
-   git push -u origin main
-   ```
-
-   然后在 App 里填 `.../raw/main/catalog.json` 与 `.../raw/main/midi/`。
+   - **Mutopia Project**（默认，古典/民谣）；
+   - **GitHub / Gitee 仓库**（搜索页右上角设置，每行一个 `owner/repo` 或仓库 URL）。
+     自动扫描仓库内的 MIDI，有 `catalog.json` 时读取标题/作曲家/许可证；
+     只接入 PD/CC0 内容，不接入版权流行曲。内置
+     `Defiance99/midi-catalog`、`tactilegalactic/public-domain-midi`、
+     `sudara/bach`、`Rsslosc/simple-staff` 四个仓库，搜索页可直接展开目录浏览、试听。
 3. 在导入页确认格式、BPM、音符数与预计时长。
-4. 选择音源风格（NES / Game Boy / Arcade / Retro Synth）与质量档位。
+4. 选择音源风格（NES / Game Boy / Arcade / Retro Synth / MSX / C64 SID / PICO-8 / PC-98 FM）与质量档位。
 5. 开始转换（通知栏显示真实阶段进度，可取消）。
 6. 试听页 A/B 对比「原曲」与 8-bit 结果，查看 BPM、调性、旋律置信度。
    - 音频输入播放原音频；乐谱输入播放转换时生成的**钢琴参考音轨**（乐谱没有原始录音）。
@@ -54,7 +46,7 @@ dist/PixelTune-1.5.0-release.apk
 首页底部「音频转换（实验性）」→ 选择 MP3 / AAC / FLAC / WAV / OGG → 自动转录 → 转换。
 仅建议旋律清晰的曲目；密集混音的旋律保真有限（见“已知限制”）。
 
-**可选：大模型识谱（v1.3，v1.4.3 起支持拉取模型清单）**
+**可选：大模型识谱（v1.5 起支持流式思考、tokens 计数与按意见修正）**
 
 图片识谱现在只走视觉大模型，普通 OCR 已移除。AI 识谱页右上角齿轮进入「视觉模型设置」：
 填 OpenAI 兼容地址与密钥后点「拉取模型清单」，从服务端 `/v1/models` 返回的真实列表里选择模型；
@@ -177,8 +169,8 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装、Gi
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `dist/PixelTune-1.5.0-release.apk` | 13MB | 见 `dist/SHA256SUMS.txt` |
-| `dist/PixelTune-1.5.0-debug.apk` | 20MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.5.1-release.apk` | 13MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.5.1-debug.apk` | 20MB | 见 `dist/SHA256SUMS.txt` |
 
 `apksigner verify` 通过；release 包当前使用 debug keystore 签名，仅供安装测试。
 
@@ -189,6 +181,9 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装、Gi
 
 ## 许可与隐私
 
-- 全程本地处理，不上传音频（见 `docs/PRIVACY.md`）。
-- 依赖均为 Apache-2.0 / 系统 API（见 `docs/LICENSES.md`）。
-- 测试用真实录音来自 Wikimedia Commons 的自由许可文件，仅用于本地评测，不随产品分发。
+- **项目代码**：MIT License，见 [LICENSE](LICENSE)（作者 ixin）。
+- **音频处理**：全程本地完成，不上传音频（见 `docs/PRIVACY.md`）。
+- **图片识谱**：可选联网功能，只有你确认后才会把图片发送到自建网关或第三方模型；模型服务受其自身条款约束。
+- **乐谱内容**：内置/远程乐谱库只接入公有领域（PD）或 CC0 内容；用户自行导入的乐谱需自行确认版权。
+- **第三方依赖**：Apache-2.0 / 系统 API 为主，完整清单见 `docs/LICENSES.md`。
+- **测试素材**：真实录音来自 Wikimedia Commons 的自由许可文件，仅用于本地评测，不随产品分发。

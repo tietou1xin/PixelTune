@@ -71,7 +71,7 @@ private val STAGES_AUDIO = listOf(
 private val STAGES_SCORE = listOf(
     Stage.ANALYZING to "解析乐谱 · 匹配声部",
     Stage.ARRANGING to "编排伴奏 · 声道分配",
-    Stage.SYNTHESIZING to "NES 芯片合成",
+    Stage.SYNTHESIZING to "芯片合成",
     Stage.EXPORTING to "写入文件"
 )
 
@@ -83,7 +83,10 @@ fun ProgressScreen(
     onCancelled: () -> Unit
 ) {
     val isScore = vm.score != null
-    val STAGES = if (isScore) STAGES_SCORE else STAGES_AUDIO
+    val scoreStages = STAGES_SCORE.map { (stage, label) ->
+        if (stage == Stage.SYNTHESIZING) stage to "${vm.params.style.label} 合成" else stage to label
+    }
+    val STAGES = if (isScore) scoreStages else STAGES_AUDIO
     var maxStage by remember { mutableIntStateOf(0) }
     var lastProgress by remember { mutableStateOf(0f) }
 
