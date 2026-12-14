@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -188,14 +189,6 @@ fun ScoreSearchScreen(
                 }
             }
 
-            if (vm.searchResults.isNotEmpty() && !vm.searching) {
-                Text(
-                    "找到 ${vm.searchResults.size} 条结果",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
-            }
             val repoSpecs = remember(vm.libraryConfig.repos) {
                 vm.libraryConfig.repos.lines().map { it.trim() }
                     .filter { it.isNotBlank() && !it.startsWith("#") }
@@ -220,8 +213,28 @@ fun ScoreSearchScreen(
                         }
                     }
                 }
-                items(vm.searchResults.take(visibleCount), key = { it.midiUrl }) { hit ->
+                if (vm.searchResults.isNotEmpty() && !vm.searching) {
+                    item {
+                        Text(
+                            "搜索结果 · 共 ${vm.searchResults.size} 条（按来源分组）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            modifier = Modifier.padding(vertical = 6.dp)
+                        )
+                    }
+                }
+                val visibleHits = vm.searchResults.take(visibleCount)
+                itemsIndexed(visibleHits, key = { _, hit -> hit.midiUrl }) { index, hit ->
                     val busy = vm.downloadingKey == hit.midiUrl
+                    Column {
+                    if (index == 0 || visibleHits[index - 1].source != hit.source) {
+                        Text(
+                            "📦 ${if (hit.source == "Mutopia") "Mutopia Project" else hit.source}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Cyan,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                        )
+                    }
                     SurfaceCard(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
@@ -240,8 +253,7 @@ fun ScoreSearchScreen(
                                 Text(
                                     listOfNotNull(
                                         hit.composer.takeIf { it.isNotBlank() },
-                                        hit.instrumentation.takeIf { it.isNotBlank() },
-                                        hit.source
+                                        hit.instrumentation.takeIf { it.isNotBlank() }
                                     ).joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary,
@@ -263,6 +275,7 @@ fun ScoreSearchScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
                 if (vm.searchResults.size > visibleCount) {
@@ -504,7 +517,7 @@ private fun RepoDirectoryCard(vm: MainViewModel, spec: String) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     when {
                         state?.busy == true -> "正在读取目录…"
