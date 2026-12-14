@@ -170,14 +170,14 @@ fun HomeScreen(
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Violet,
-                                contentColor = Ink
+                                containerColor = Surface2,
+                                contentColor = MaterialTheme.colorScheme.onSurface
                             )
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Filled.Piano, null, Modifier.size(18.dp))
+                                Icon(Icons.Filled.Piano, null, Modifier.size(18.dp), tint = Cyan)
                                 Spacer(Modifier.height(4.dp))
-                                Text("从乐谱创建", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text("从乐谱创建", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
                         }
                         Button(
@@ -185,12 +185,12 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f).height(64.dp),
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Surface1, contentColor = Cyan)
+                            colors = ButtonDefaults.buttonColors(containerColor = Surface2, contentColor = MaterialTheme.colorScheme.onSurface)
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Filled.Search, null, Modifier.size(18.dp))
+                                Icon(Icons.Filled.Search, null, Modifier.size(18.dp), tint = Cyan)
                                 Spacer(Modifier.height(4.dp))
-                                Text("乐谱搜索", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text("乐谱搜索", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
                         }
                         Button(
@@ -198,12 +198,12 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f).height(64.dp),
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Surface1, contentColor = Cyan)
+                            colors = ButtonDefaults.buttonColors(containerColor = Surface2, contentColor = MaterialTheme.colorScheme.onSurface)
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Filled.Image, null, Modifier.size(18.dp))
+                                Icon(Icons.Filled.Image, null, Modifier.size(18.dp), tint = Cyan)
                                 Spacer(Modifier.height(4.dp))
-                                Text("AI 识谱", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text("AI 识谱", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
                         }
                     }
