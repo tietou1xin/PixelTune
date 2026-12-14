@@ -46,3 +46,5 @@ e4b0e4fa334bb5d3eabd29a767e9eafd2cc7adfbb7c091ad1272bb65d9b129c6  PixelTune-1.6.
 39cab125675d1b525b7325c3f9d0cb0cb8e1a0046a5596663ffea0b5416d881c  PixelTune-1.6.0-release.apk
 317bc43d0b15cd15cb12537ef7f49fcb3adc056e63285c72ea0cb5644ea2f88c  PixelTune-1.6.1-debug.apk
 3c2ba18b02af9669efa9a1a53e00d5cc264c71c74ac75c49afb44eec5689feb9  PixelTune-1.6.1-release.apk
+44b270b6d314de811eb009e2c8a710c99d1f522ff6c4deeff69862762cb92d32  PixelTune-1.6.2-debug.apk
+618ff81d7ca85bf540286e6e0af169917c0650b6352e1905d38f1e487829a90f  PixelTune-1.6.2-release.apk

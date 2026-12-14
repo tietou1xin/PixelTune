@@ -16,10 +16,10 @@ C64 SID、PICO-8、PC-98 FM 八种音源，最后导出 WAV。
 ### 1. 安装 APK
 
 ```
-dist/PixelTune-1.6.1-release.apk
+dist/PixelTune-1.6.2-release.apk
 ```
 
-`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10601`。当前 release 包使用 debug 签名，
+`minSdk 26`（Android 8.0+），`targetSdk 35`，`versionCode 10602`。当前 release 包使用 debug 签名，
 仅供安装测试；上架前需要替换为生产 keystore（见 `docs/DEVELOPMENT_PLAN.md`）。
 
 ### 2. 使用流程
@@ -171,8 +171,8 @@ tools/                    开发辅助脚本（沙箱代理、Gradle 包装、Gi
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `dist/PixelTune-1.6.1-release.apk` | 13MB | 见 `dist/SHA256SUMS.txt` |
-| `dist/PixelTune-1.6.1-debug.apk` | 20MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.6.2-release.apk` | 13MB | 见 `dist/SHA256SUMS.txt` |
+| `dist/PixelTune-1.6.2-debug.apk` | 20MB | 见 `dist/SHA256SUMS.txt` |
 
 `apksigner verify` 通过；release 包当前使用 debug keystore 签名，仅供安装测试。
 

@@ -15,13 +15,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.History
@@ -114,13 +113,13 @@ fun HomeScreen(
                 .align(Alignment.TopCenter)
                 .widthIn(max = ContentMaxWidth)
                 .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(top = 40.dp, bottom = 32.dp)
+                .padding(top = 24.dp, bottom = 16.dp)
+                .navigationBarsPadding()
         ) {
             // 品牌区
             Row(verticalAlignment = Alignment.CenterVertically) {
-                PixelLogo(46.dp)
+                PixelLogo(40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
@@ -136,7 +135,7 @@ fun HomeScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(14.dp))
 
             // 主视觉卡片
             Box(
@@ -151,27 +150,27 @@ fun HomeScreen(
                     .border(
                         1.dp, Violet.copy(alpha = 0.35f), RoundedCornerShape(24.dp)
                     )
-                    .padding(20.dp)
+                    .padding(16.dp)
             ) {
                 Column {
                     PixelBadge("LOCAL · 本地转换", Cyan)
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         "把乐谱变成\n8-bit 芯片音乐",
                         style = MaterialTheme.typography.headlineSmall,
-                        lineHeight = 30.sp
+                        lineHeight = 27.sp
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(5.dp))
                     Text(
-                        "MIDI / MusicXML / 简谱，本地识别、编曲、合成。",
-                        style = MaterialTheme.typography.bodyMedium,
+                        "MIDI / MusicXML / 简谱，本地合成。",
+                        style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = onScorePicked,
-                            modifier = Modifier.weight(1f).height(64.dp),
+                            modifier = Modifier.weight(1f).height(58.dp),
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
                             colors = ButtonDefaults.buttonColors(
@@ -187,7 +186,7 @@ fun HomeScreen(
                         }
                         Button(
                             onClick = onScoreSearch,
-                            modifier = Modifier.weight(1f).height(64.dp),
+                            modifier = Modifier.weight(1f).height(58.dp),
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Surface2, contentColor = MaterialTheme.colorScheme.onSurface)
@@ -200,7 +199,7 @@ fun HomeScreen(
                         }
                         Button(
                             onClick = onImageScore,
-                            modifier = Modifier.weight(1f).height(64.dp),
+                            modifier = Modifier.weight(1f).height(58.dp),
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Surface2, contentColor = MaterialTheme.colorScheme.onSurface)
@@ -215,19 +214,19 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(16.dp))
             SectionHeader("选择音源风格")
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             StyleDropdown(vm)
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
             SectionHeader("最近的转换") {
                 TextButton(onClick = onOpenHistory) {
                     Text("全部", color = Cyan)
                     Icon(Icons.Filled.ArrowForward, null, Modifier.size(16.dp))
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
             if (history.isEmpty()) {
                 SurfaceCard(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -244,7 +243,7 @@ fun HomeScreen(
                     }
                 }
             } else {
-                history.take(3).forEach { item ->
+                history.take(1).forEach { item ->
                     SurfaceCard(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                         onClick = { onOpenPreview(item.id) }
@@ -252,8 +251,8 @@ fun HomeScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(Surface2),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -278,21 +277,22 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
-            TextButton(onClick = { launcher.launch(arrayOf("audio/*")) }) {
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { launcher.launch(arrayOf("audio/*")) }) {
+                    Text(
+                        "音频转换（实验性）",
+                        color = TextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+                Spacer(Modifier.weight(1f))
                 Text(
-                    "音频转换（实验性 · 仅限旋律清晰的曲目）",
-                    color = TextSecondary,
-                    fontSize = 12.sp
+                    "v$appVersion · ixin · MIT",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary
                 )
             }
-
-            Spacer(Modifier.height(14.dp))
-            Text(
-                "PixelTune v$appVersion · 作者 ixin · MIT License",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary
-            )
         }
     }
 }
@@ -311,13 +311,6 @@ private fun StyleDropdown(vm: MainViewModel) {
             onValueChange = {},
             readOnly = true,
             label = { Text("音源风格") },
-            supportingText = {
-                Text(
-                    current.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
-            },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .fillMaxWidth()
