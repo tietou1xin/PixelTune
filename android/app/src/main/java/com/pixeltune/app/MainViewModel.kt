@@ -23,6 +23,8 @@ import com.pixeltune.audio.model.ChipStyle
 import com.pixeltune.audio.model.EngineParams
 import com.pixeltune.audio.model.QualityPreset
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -286,10 +288,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { AiKeepAliveService.stop(getApplication()) }
     }
 
+    /** 取消正在进行的识谱/修正，并断开 socket。 */
+    fun cancelAi() {
+        aiJob?.cancel()
+        aiJob = null
+        runCatching { com.pixeltune.app.data.AiScoreClient.cancelActive() }
+        aiBusy = false
+        aiStage = null
+        aiReasoning = ""
+        aiReasoningTokens = 0
+        stopAiKeepAlive()
+    }
+
     var aiBusy by mutableStateOf(false)
         private set
     var aiStage by mutableStateOf<String?>(null)
         private set
+
+    private var aiJob: Job? = null
 
     /** 模型实时思考文本（UI 跑马灯用，只保留尾部）。 */
     var aiReasoning by mutableStateOf("")
@@ -381,7 +397,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         aiReasoning = ""
         aiReasoningTokens = 0
         startAiKeepAlive()
-        viewModelScope.launch {
+        aiJob = viewModelScope.launch {
             val cfg = aiConfig
             val r = try {
                 withContext(Dispatchers.IO) {
@@ -401,6 +417,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 aiStage = null
                 stopAiKeepAlive()
             }
+            if (!isActive) return@launch
             r.onSuccess { onResult(it, null) }
                 .onFailure { onResult(null, it.message ?: "AI 识谱失败") }
         }
@@ -419,7 +436,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         aiReasoning = ""
         aiReasoningTokens = 0
         startAiKeepAlive()
-        viewModelScope.launch {
+        aiJob = viewModelScope.launch {
             val cfg = aiConfig
             val r = try {
                 withContext(Dispatchers.IO) {
@@ -439,6 +456,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 aiStage = null
                 stopAiKeepAlive()
             }
+            if (!isActive) return@launch
             r.onSuccess { onResult(it, null) }
                 .onFailure { onResult(null, it.message ?: "AI 修正失败") }
         }
@@ -453,7 +471,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         aiBusy = true
         startAiKeepAlive()
-        viewModelScope.launch {
+        aiJob = viewModelScope.launch {
             val cfg = aiConfig
             val r = try {
                 withContext(Dispatchers.IO) {
@@ -463,6 +481,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 aiBusy = false
                 stopAiKeepAlive()
             }
+            if (!isActive) return@launch
             r.onSuccess { onResult(it, null) }
                 .onFailure { onResult(null, it.message ?: "AI 整理失败") }
         }

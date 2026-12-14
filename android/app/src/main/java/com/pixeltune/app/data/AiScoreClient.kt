@@ -29,6 +29,19 @@ object AiScoreClient {
 
     class AiException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+    @Volatile
+    private var activeConnection: HttpURLConnection? = null
+
+    /** 用户取消时调用：断开正在读取的 socket，让阻塞中的流式请求立刻返回。 */
+    fun cancelActive() {
+        val c = activeConnection
+        activeConnection = null
+        runCatching { c?.disconnect() }
+    }
+
+    private const val READ_TIMEOUT_MS = 120_000
+    private const val MAX_STREAM_MS = 5L * 60 * 1000
+
     private const val RETRY_HINT = """
 注意：上一次回答把输出预算全花在思考上、最终被截断，没有留下简谱正文。
 这一次请直接给出最终简谱文本，不要复述分析过程，也不要逐句解释。
@@ -189,7 +202,9 @@ object AiScoreClient {
                     if (attempt == 0) onProgress else { _, _, _, _ -> }
                 )
             } catch (e: AiException) {
-                if (attempt == 0 && (isReasoningOverflow(e.message) || isTransient(e.message))) continue
+                if (attempt == 0 && isReasoningOverflow(e.message)) continue
+                // 超时不再自动重试：避免用户又等两分钟；交给「取消/重试」。
+                if (attempt == 0 && isTransient(e.message) && !isTimeout(e.message)) continue
                 throw e
             }
             if (reply.content.isNotBlank()) return reply
@@ -205,6 +220,11 @@ object AiScoreClient {
     private fun isReasoningOverflow(message: String?): Boolean {
         val m = message?.lowercase().orEmpty()
         return "reasoning" in m || "empty reply" in m || "spent on" in m || "思考" in m
+    }
+
+    private fun isTimeout(message: String?): Boolean {
+        val m = message?.lowercase().orEmpty()
+        return "timeout" in m || "超时" in m || "没有返回任何数据" in m
     }
 
     /** 网关/网络临时故障：超时、连接被中断、连接重置。 */
@@ -493,7 +513,9 @@ object AiScoreClient {
         onProgress: (reasoning: String, content: String, reasoningTokens: Int, completionTokens: Int) -> Unit
     ): Reply {
         val conn = open(cfg, payload)
+        activeConnection = conn
         conn.setRequestProperty("Accept", "text/event-stream")
+        val startedAt = System.currentTimeMillis()
         try {
             conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
@@ -516,6 +538,9 @@ object AiScoreClient {
             var completionTokens = 0
             var line: String? = firstLine
             while (line != null) {
+                if (System.currentTimeMillis() - startedAt > MAX_STREAM_MS) {
+                    throw AiException("模型响应超过 ${MAX_STREAM_MS / 60000} 分钟，已停止。")
+                }
                 val l = line.trim()
                 if (l.startsWith("data:")) {
                     val data = l.removePrefix("data:").trim()
@@ -572,6 +597,7 @@ object AiScoreClient {
         } catch (e: IOException) {
             throw AiException(ioMessage(e), e)
         } finally {
+            if (activeConnection === conn) activeConnection = null
             conn.disconnect()
         }
     }
@@ -580,7 +606,7 @@ object AiScoreClient {
         val conn = URL(cfg.baseUrl).openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.connectTimeout = 15000
-        conn.readTimeout = 600000
+        conn.readTimeout = READ_TIMEOUT_MS
         conn.doOutput = true
         conn.setRequestProperty("Content-Type", "application/json")
         if (cfg.apiKey.isNotBlank()) {
@@ -595,6 +621,7 @@ object AiScoreClient {
         stream: Boolean
     ): Pair<Int, String> {
         val conn = open(cfg, payload)
+        activeConnection = conn
         return try {
             conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
@@ -604,6 +631,7 @@ object AiScoreClient {
         } catch (e: IOException) {
             throw AiException(ioMessage(e), e)
         } finally {
+            if (activeConnection === conn) activeConnection = null
             conn.disconnect()
         }
     }
@@ -642,7 +670,7 @@ object AiScoreClient {
 
     private fun ioMessage(e: IOException): String = when (e) {
         is java.net.SocketTimeoutException ->
-            "请求超时（${e.message ?: "timeout"}）：模型长时间没有返回数据，请重试。"
+            "模型 ${READ_TIMEOUT_MS / 1000} 秒没有返回任何数据，可能卡住了。可点「取消」后重试或换模型。"
         else -> "无法连接大模型服务：${e.message}"
     }
 
