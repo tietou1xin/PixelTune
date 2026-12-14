@@ -30,6 +30,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.font.FontFamily
@@ -115,8 +118,18 @@ fun SurfaceCard(
         modifier = modifier
             .clip(shape)
             .background(Surface1)
-            .border(1.dp, Outline.copy(alpha = 0.55f), shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .border(
+                1.dp,
+                if (onClick != null) Cyan.copy(alpha = 0.28f) else Outline.copy(alpha = 0.55f),
+                shape
+            )
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .semantics { role = Role.Button }
+                        .clickable(onClick = onClick)
+                } else Modifier
+            )
             .padding(16.dp)
     ) { content() }
 }

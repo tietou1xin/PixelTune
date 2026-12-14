@@ -221,7 +221,9 @@ internal object JianpuNotation {
             if (line.isEmpty()) continue
             val lower = line.lowercase()
             if (lower.startsWith("key") || lower.startsWith("bpm") ||
-                lower.startsWith("time") || lower.startsWith("1=")
+                lower.startsWith("time") || lower.startsWith("1=") ||
+                lower.startsWith("title") || lower.startsWith("曲名") ||
+                lower.startsWith("歌名") || lower.startsWith("标题")
             ) {
                 val k = line.substringBefore('=').trim()
                 val v = line.substringAfter('=', "").trim()

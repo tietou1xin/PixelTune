@@ -534,7 +534,21 @@ private fun RepoDirectoryCard(vm: MainViewModel, spec: String) {
             if (state?.busy == true) {
                 CircularProgressIndicator(Modifier.size(18.dp), color = Cyan, strokeWidth = 2.dp)
             } else {
-                Text(if (expanded) "收起" else "展开", color = Cyan, fontSize = 12.sp)
+                Text(
+                    if (expanded) "收起" else "展开",
+                    color = Cyan,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Surface2)
+                        .clickable {
+                            if (!expanded) {
+                                if (state?.browse == null && state?.busy != true) vm.loadRepoTree(spec)
+                                expanded = true
+                            } else expanded = false
+                        }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                )
                 if (state?.browse != null) {
                     Spacer(Modifier.width(10.dp))
                     Text(
@@ -542,9 +556,10 @@ private fun RepoDirectoryCard(vm: MainViewModel, spec: String) {
                         color = TextSecondary,
                         fontSize = 12.sp,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Surface2)
                             .clickable { vm.loadRepoTree(spec, forceRefresh = true) }
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
                     )
                 }
             }

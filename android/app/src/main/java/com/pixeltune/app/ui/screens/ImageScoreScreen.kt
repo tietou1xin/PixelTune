@@ -100,7 +100,14 @@ fun ImageScoreScreen(
         aiError = null
         vm.recognizeWithAi(u) { result, err ->
             if (result != null) {
-                text = JianpuTextNormalizer.normalize(result)
+                val normalized = JianpuTextNormalizer.normalize(result)
+                text = normalized
+                if (scoreTitle.isBlank()) {
+                    val detected = Regex(
+                        "(?im)^(?:title|曲名|歌名|标题)\\s*[=:：]\\s*(.+)$"
+                    ).find(normalized)?.groupValues?.get(1)?.trim()
+                    if (!detected.isNullOrBlank()) scoreTitle = detected
+                }
                 status = "AI 识别完成，请务必校对"
             } else {
                 aiError = err ?: "AI 识谱失败"

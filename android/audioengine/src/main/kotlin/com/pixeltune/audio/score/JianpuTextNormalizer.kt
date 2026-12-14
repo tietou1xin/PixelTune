@@ -23,9 +23,11 @@ object JianpuTextNormalizer {
     // OCR 常把 ♩ 识别成 1：1=88；真正的调号 1=G 后面不是纯数字
     private val BPM_MISREAD = Regex("(?:^|\\s)1\\s*[=＝]\\s*(\\d{2,3})(?=\\s|$)")
     private val TIME = Regex("(\\d)\\s*[/／]\\s*(\\d)")
+    private val TITLE = Regex("(?:title|曲名|歌名|标题)\\s*[=:：]\\s*(.+)", RegexOption.IGNORE_CASE)
 
     fun normalize(raw: String): String {
         val text = normalizeChars(raw)
+        var title: String? = null
         var key: String? = null
         var bpm: Int? = null
         var time: String? = null
@@ -36,6 +38,7 @@ object JianpuTextNormalizer {
             if (line.isEmpty()) continue
 
             // 头信息：从整行里提取，不要求独占一行（如 “1=#G 4/4”）
+            TITLE.find(line)?.let { title = it.groupValues[1].trim() }
             KEY1.find(line)?.let { m -> key = normalizeKey(m.groupValues[1]) }
                 ?: KEY2.find(line)?.let { m -> key = normalizeKey(m.groupValues[1]) }
             BPM.find(line)?.let { m -> m.groupValues[1].toIntOrNull()?.let { bpm = it } }
@@ -47,7 +50,8 @@ object JianpuTextNormalizer {
                 }
             TIME.find(line)?.let { m -> time = "${m.groupValues[1]}/${m.groupValues[2]}" }
 
-            val isHeader = KEY1.containsMatchIn(line) || KEY2.containsMatchIn(line) ||
+            val isHeader = TITLE.containsMatchIn(line) ||
+                KEY1.containsMatchIn(line) || KEY2.containsMatchIn(line) ||
                 BPM.containsMatchIn(line) || BPM_MISREAD.containsMatchIn(line) || TIME.containsMatchIn(line)
             if (isHeader) continue
 
@@ -56,6 +60,7 @@ object JianpuTextNormalizer {
         }
 
         val out = StringBuilder()
+        title?.let { out.append("title=").append(it).append('\n') }
         key?.let { out.append("key=").append(it).append('\n') }
         time?.let { out.append("time=").append(it).append('\n') }
         bpm?.let { out.append("bpm=").append(it).append('\n') }

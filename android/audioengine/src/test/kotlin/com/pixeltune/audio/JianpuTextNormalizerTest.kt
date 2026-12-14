@@ -23,6 +23,16 @@ class JianpuTextNormalizerTest {
     """.trimIndent()
 
     @Test
+    fun extractsExplicitTitleLine() {
+        val out = JianpuTextNormalizer.normalize(
+            "title=茉莉花\n1=G 4/4\n1 2 3 4 | 5 6 7 1' |"
+        )
+        assertTrue(out.startsWith("title=茉莉花"))
+        assertTrue("key=G" in out)
+        assertTrue("1 2 3 4" in out)
+    }
+
+    @Test
     fun extractsHeaderAndDropsLyrics() {
         val out = JianpuTextNormalizer.normalize(raw)
         assertTrue("key 头缺失：\n$out", out.contains("key=G#"))

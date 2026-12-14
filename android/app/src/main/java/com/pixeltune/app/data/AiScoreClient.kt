@@ -52,7 +52,8 @@ object AiScoreClient {
 - 1-7 是音级，0 是休止；' 表示高八度，, 表示低八度（可重复）；
 - _ 表示减时（一条八分音符，两条十六分音符），- 表示延长一拍，. 表示附点；
 - 小节线用 |；反复记号展开写，不要输出 :||；
-- 图上有调号或速度，就先写两行 key=xx 与 bpm=xx；
+- 图上有标题/曲名，就先写一行 title=曲名；
+- 有调号或速度，再写 key=xx 与 bpm=xx；
 - 只输出简谱，不要歌词、解释或 Markdown；看不清的音按最接近的写，不要补旋律。
 """
 
@@ -60,7 +61,7 @@ object AiScoreClient {
 你是简谱校对助手。图片是原始简谱，用户会给出当前识别结果和需要修正的地方。
 请按用户指出的问题修正，输出修正后的完整简谱：
 - 1-7 是音级，0 是休止；' 高八度，, 低八度；_ 减时，- 延长一拍，. 附点；| 小节线；
-- 以图片为准，不要凭感觉补旋律；用户没提到的地方保持原样；
+- 原文有 title= 就保留；以图片为准，不要凭感觉补旋律；用户没提到的地方保持原样；
 - 只输出完整简谱文本，不要解释、不要分点说明、不要 Markdown。
 """
 
@@ -617,10 +618,12 @@ object AiScoreClient {
         val lines = t.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val jianpu = lines.filter { line ->
             val l = line.lowercase()
-            val header = l.startsWith("key") || l.startsWith("bpm") || l.startsWith("time") || l.startsWith("1=")
+            val header = l.startsWith("key") || l.startsWith("bpm") || l.startsWith("time") ||
+                l.startsWith("1=") || l.startsWith("title") || l.startsWith("曲名") ||
+                l.startsWith("歌名") || l.startsWith("标题")
             val hasDigit = line.any { it.isDigit() }
             val badRatio = line.count { it.isLetter() && it.lowercaseChar() !in "keybpms" } > 3
-            (hasDigit || header) && !badRatio
+            if (header) true else hasDigit && !badRatio
         }
         val out = (if (jianpu.isEmpty()) lines else jianpu).joinToString("\n")
             .replace(Regex("```[a-zA-Z]*"), "")

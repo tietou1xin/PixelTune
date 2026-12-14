@@ -56,8 +56,8 @@ object JianpuParser {
             Regex("(?:bp?m|♩|♪)\\s*=?\\s*(\\d{2,3})").find(lower)?.let {
                 it.groupValues[1].toDoubleOrNull()?.let { v -> if (v in 20.0..400.0) bpm = v }
             }
-            if (lower.startsWith("title=") || lower.startsWith("title：") ||
-                lower.startsWith("曲名=") || lower.startsWith("曲名：")
+            if (lower.startsWith("title") || lower.startsWith("曲名") ||
+                lower.startsWith("歌名") || lower.startsWith("标题")
             ) {
                 title = line.substringAfter('=').substringAfter('：').trim()
             } else if (lower.startsWith("key") || lower.startsWith("1=")) {
