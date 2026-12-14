@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -87,6 +88,16 @@ fun HomeScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(Ink)) {
         PixelBackdrop()
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+        val historyCount = when {
+            maxHeight >= 860.dp -> 4
+            maxHeight >= 760.dp -> 3
+            maxHeight >= 660.dp -> 2
+            else -> 1
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -222,7 +233,7 @@ fun HomeScreen(
                     }
                 }
             } else {
-                history.take(1).forEach { item ->
+                history.take(historyCount).forEach { item ->
                     SurfaceCard(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                         onClick = { onOpenPreview(item.id) }
@@ -265,6 +276,7 @@ fun HomeScreen(
                     color = TextSecondary
                 )
             }
+        }
         }
     }
 }
