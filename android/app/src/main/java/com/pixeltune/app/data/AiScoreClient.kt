@@ -39,8 +39,8 @@ object AiScoreClient {
         runCatching { c?.disconnect() }
     }
 
-    private const val READ_TIMEOUT_MS = 120_000
-    private const val MAX_STREAM_MS = 5L * 60 * 1000
+    private const val READ_TIMEOUT_MS = 600_000
+    private const val MAX_STREAM_MS = 30L * 60 * 1000
 
     private const val RETRY_HINT = """
 注意：上一次回答把输出预算全花在思考上、最终被截断，没有留下简谱正文。
@@ -576,6 +576,9 @@ object AiScoreClient {
                                     if (completionTokens > 0) completionTokens else estimateTokens(content)
                                 )
                             }
+                            // 有些网关在 finish_reason 后不再发 [DONE] 也不关连接；
+                            // 继续读会一直阻塞，必须在 finish 后立即结束。
+                            if (finish.isNotBlank()) break
                         }
                     }
                 }
