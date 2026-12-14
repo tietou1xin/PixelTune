@@ -39,7 +39,8 @@ object AiScoreClient {
         runCatching { c?.disconnect() }
     }
 
-    private const val READ_TIMEOUT_MS = 600_000
+    private const val READ_TIMEOUT_MS = 100_000
+    private const val STALL_MS = 90_000
     private const val MAX_STREAM_MS = 30L * 60 * 1000
 
     private const val RETRY_HINT = """
@@ -356,12 +357,17 @@ object AiScoreClient {
             var finish = ""
             var gotData = false
             var lastEmit = 0L
+            var lastActivity = System.currentTimeMillis()
+            var lastType = ""
             var reasoningTokens = 0
             var completionTokens = 0
             var line: String? = firstLine
             while (line != null) {
                 if (System.currentTimeMillis() - startedAt > MAX_STREAM_MS) {
                     throw AiException("模型响应超过 ${MAX_STREAM_MS / 60000} 分钟，已停止。")
+                }
+                if (System.currentTimeMillis() - lastActivity > STALL_MS) {
+                    throw AiException("模型 ${STALL_MS / 1000} 秒没有新的输出，已停止（最后事件：${lastType.ifBlank { "未知" }}）。")
                 }
                 val l = line.trim()
                 if (l.startsWith("data:")) {
@@ -371,6 +377,10 @@ object AiScoreClient {
                         val obj = runCatching { JSONObject(data) }.getOrNull()
                         if (obj != null) {
                             val type = obj.optString("type")
+                            if (type.isNotBlank() && type != lastType) {
+                                android.util.Log.d("PixelTuneAI", "responses event=$type")
+                                lastType = type
+                            }
                             if (type == "response.failed" || type == "error") {
                                 val msg = obj.optJSONObject("response")?.optJSONObject("error")
                                     ?.optString("message")
@@ -379,14 +389,25 @@ object AiScoreClient {
                                 throw AiException(msg)
                             }
                             if (type.contains("reasoning") && type.endsWith(".delta")) {
-                                reasoning.append(obj.optString("delta"))
+                                val d = obj.optString("delta")
+                                if (d.isNotEmpty()) {
+                                    reasoning.append(d)
+                                    lastActivity = System.currentTimeMillis()
+                                }
                             } else if (type == "response.output_text.delta") {
-                                content.append(obj.optString("delta"))
-                            } else if (type == "response.output_text.done" || type == "response.reasoning_summary_text.done") {
-                                // 某些网关不发 delta，只发 done；正文为空时才补。
-                                val t = obj.optString("text")
-                                if (type == "response.output_text.done" && content.isEmpty()) content.append(t)
-                                if (type.contains("reasoning") && reasoning.isEmpty()) reasoning.append(t)
+                                val d = obj.optString("delta")
+                                if (d.isNotEmpty()) {
+                                    content.append(d)
+                                    lastActivity = System.currentTimeMillis()
+                                }
+                            } else if (type == "response.output_text.done") {
+                                // 正文完整帧：部分网关之后不再发 completed/[DONE]，直接结束。
+                                if (content.isEmpty()) content.append(obj.optString("text"))
+                                finish = "stop"
+                                gotData = true
+                                break
+                            } else if (type == "response.reasoning_summary_text.done") {
+                                if (reasoning.isEmpty()) reasoning.append(obj.optString("text"))
                             } else if (type == "response.completed") {
                                 val resp = obj.optJSONObject("response")
                                 if (content.isEmpty()) {
@@ -851,12 +872,17 @@ object AiScoreClient {
             var finish = ""
             var gotData = false
             var lastEmit = 0L
+            var lastActivity = System.currentTimeMillis()
+            var lastType = ""
             var reasoningTokens = 0
             var completionTokens = 0
             var line: String? = firstLine
             while (line != null) {
                 if (System.currentTimeMillis() - startedAt > MAX_STREAM_MS) {
                     throw AiException("模型响应超过 ${MAX_STREAM_MS / 60000} 分钟，已停止。")
+                }
+                if (System.currentTimeMillis() - lastActivity > STALL_MS) {
+                    throw AiException("模型 ${STALL_MS / 1000} 秒没有新的输出，已停止（最后事件：${lastType.ifBlank { "未知" }}）。")
                 }
                 val l = line.trim()
                 if (l.startsWith("data:")) {
@@ -880,6 +906,7 @@ object AiScoreClient {
                             val c = messageText(delta, "content")
                             if (r.isNotEmpty()) reasoning.append(r)
                             if (c.isNotEmpty()) content.append(c)
+                            if (r.isNotEmpty() || c.isNotEmpty()) lastActivity = System.currentTimeMillis()
                             choice?.optString("finish_reason")?.takeIf { it.isNotBlank() }
                                 ?.let { finish = it }
                             gotData = true

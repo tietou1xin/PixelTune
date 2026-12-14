@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### 2026-12-14 — v1.5.7：Responses 流结束检测 + 卡住看门狗
+
+**修复**
+- 部分网关发完 `response.output_text.done` 后不再发 `response.completed` / `[DONE]`：
+  之前 App 会继续等，表现为“流式突然停住”。现在收到 `output_text.done` 即返回正文。
+- 增加流式看门狗：
+  - 连续 90 秒没有新的思考/正文 → 自动停止并报错，显示最后事件类型；
+  - socket 空闲超时 100 秒；
+  - 保留手动「取消」。
+- 事件类型写入 logcat（`PixelTuneAI`），便于定位网关卡在哪个事件。
+
+**版本**
+- `versionCode=10507`、`versionName=1.5.7`。
+
 ### 2026-12-14 — v1.5.6：支持 Responses API（自动回退）
 
 **新增**
