@@ -5,6 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -125,10 +128,26 @@ fun WaveformBars(
     modifier: Modifier = Modifier,
     height: Dp = 88.dp,
     activeColor: Color = Cyan,
-    showBaseline: Boolean = true
+    showBaseline: Boolean = true,
+    onSeek: ((Float) -> Unit)? = null
 ) {
     val animated by animateFloatAsState(targetValue = progress, label = "wave-progress")
-    Canvas(modifier = modifier.fillMaxWidth().height(height)) {
+    val seekModifier = if (onSeek == null) {
+        Modifier
+    } else {
+        Modifier
+            .pointerInput(onSeek) {
+                detectTapGestures { offset ->
+                    onSeek((offset.x / size.width).coerceIn(0f, 1f))
+                }
+            }
+            .pointerInput(onSeek) {
+                detectHorizontalDragGestures { change, _ ->
+                    onSeek((change.position.x / size.width).coerceIn(0f, 1f))
+                }
+            }
+    }
+    Canvas(modifier = modifier.fillMaxWidth().height(height).then(seekModifier)) {
         if (peaks.isEmpty()) {
             drawLine(
                 Outline, Offset(0f, size.height / 2), Offset(size.width, size.height / 2),

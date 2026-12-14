@@ -291,7 +291,11 @@ fun PreviewScreen(
                         },
                         progress = progress,
                         height = 110.dp,
-                        activeColor = if (source == PlaybackSource.CHIPTUNE) Cyan else Violet
+                        activeColor = if (source == PlaybackSource.CHIPTUNE) Cyan else Violet,
+                        onSeek = { f ->
+                            player.seekToFraction(f)
+                            positionMs = player.positionMs
+                        }
                     )
                     Spacer(Modifier.height(14.dp))
                     Slider(

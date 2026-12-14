@@ -297,6 +297,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         aiStage = null
         aiReasoning = ""
         aiReasoningTokens = 0
+        aiPartialContent = ""
         stopAiKeepAlive()
     }
 
@@ -312,6 +313,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** 思考总字数（不受尾部截断影响）。 */
     var aiReasoningTokens by mutableStateOf(0)
+        private set
+    /** 流式正文（用于步骤条判断“已开始生成简谱”）。 */
+    var aiPartialContent by mutableStateOf("")
         private set
 
     fun saveAiConfig(c: com.pixeltune.app.data.AiConfig) {
@@ -396,6 +400,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         aiStage = "模型正在读谱…"
         aiReasoning = ""
         aiReasoningTokens = 0
+        aiPartialContent = ""
         startAiKeepAlive()
         aiJob = viewModelScope.launch {
             val cfg = aiConfig
@@ -406,9 +411,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                             ?: error("无法读取图片")
                         val mime = com.pixeltune.app.data.AiScoreClient.mimeOf(bytes)
-                        com.pixeltune.app.data.AiScoreClient.recognize(bytes, mime, cfg) { reasoning, _, rt, _ ->
+                        com.pixeltune.app.data.AiScoreClient.recognize(bytes, mime, cfg) { reasoning, content, rt, _ ->
                             aiReasoning = reasoning.takeLast(800)
                             aiReasoningTokens = rt
+                            aiPartialContent = content.takeLast(400)
                         }
                     }
                 }
@@ -435,6 +441,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         aiStage = "模型正在按你的要求修正…"
         aiReasoning = ""
         aiReasoningTokens = 0
+        aiPartialContent = ""
         startAiKeepAlive()
         aiJob = viewModelScope.launch {
             val cfg = aiConfig
@@ -445,9 +452,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                             ?: error("无法读取图片")
                         val mime = com.pixeltune.app.data.AiScoreClient.mimeOf(bytes)
-                        com.pixeltune.app.data.AiScoreClient.revise(bytes, mime, current, instruction, cfg) { reasoning, _, rt, _ ->
+                        com.pixeltune.app.data.AiScoreClient.revise(bytes, mime, current, instruction, cfg) { reasoning, content, rt, _ ->
                             aiReasoning = reasoning.takeLast(800)
                             aiReasoningTokens = rt
+                            aiPartialContent = content.takeLast(400)
                         }
                     }
                 }

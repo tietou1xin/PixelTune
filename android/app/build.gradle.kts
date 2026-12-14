@@ -14,8 +14,8 @@ android {
         applicationId = "com.pixeltune.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10509
-        versionName = "1.5.9"
+        versionCode = 10600
+        versionName = "1.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }

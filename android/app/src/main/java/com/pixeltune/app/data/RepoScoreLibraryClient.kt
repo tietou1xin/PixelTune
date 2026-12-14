@@ -65,7 +65,7 @@ object RepoScoreLibraryClient {
         val midiCount: Int
     )
 
-    data class RepoBrowse(val repo: Repo, val root: RepoDir)
+    data class RepoBrowse(val repo: Repo, val root: RepoDir, val cachedAt: Long = 0L)
 
     /** 读取仓库目录树（只保留含 MIDI 的目录）。 */
     fun browse(
@@ -75,8 +75,8 @@ object RepoScoreLibraryClient {
         forceRefresh: Boolean = false
     ): RepoBrowse {
         val repo = parseRepo(spec) ?: throw NetworkException("仓库地址无效")
-        val entries = load(repo, cfg.token, cacheDir, forceRefresh)
-        return RepoBrowse(repo, buildTree(repo, entries, cfg.token))
+        val loaded = load(repo, cfg.token, cacheDir, forceRefresh)
+        return RepoBrowse(repo, buildTree(repo, loaded.entries, cfg.token), loaded.at)
     }
 
     internal fun buildTree(repo: Repo, entries: List<Entry>, token: String): RepoDir {
@@ -145,7 +145,7 @@ object RepoScoreLibraryClient {
         val ranked = ArrayList<Pair<Int, ScoreHit>>()
         for (repo in repos) {
             val entries = try {
-                load(repo, cfg.token, cacheDir, forceRefresh)
+                load(repo, cfg.token, cacheDir, forceRefresh).entries
             } catch (e: Exception) {
                 warnings.add("${repo.label}：${e.message ?: "不可用"}")
                 continue
@@ -260,22 +260,24 @@ object RepoScoreLibraryClient {
         return Repo(host, owner, name, branch)
     }
 
+    private data class Loaded(val entries: List<Entry>, val at: Long)
+
     private fun load(
         repo: Repo,
         token: String,
         cacheDir: File?,
         forceRefresh: Boolean
-    ): List<Entry> {
+    ): Loaded {
         val key = "${repo.host}/${repo.owner}/${repo.name}@${repo.branch.orEmpty()}#${token.hashCode()}"
         if (forceRefresh) cache.remove(key)
-        cache[key]?.takeIf { System.currentTimeMillis() - it.at < DISK_TTL_MS }?.let { return it.entries }
+        cache[key]?.takeIf { System.currentTimeMillis() - it.at < DISK_TTL_MS }?.let { return Loaded(it.entries, it.at) }
         cacheDir?.let { dir ->
             val file = diskFile(dir, key)
             if (file != null && file.exists()) {
                 val loaded = runCatching { readDisk(file) }.getOrNull()
                 if (loaded != null && System.currentTimeMillis() - loaded.at < DISK_TTL_MS) {
                     cache[key] = loaded
-                    return loaded.entries
+                    return Loaded(loaded.entries, loaded.at)
                 }
             }
         }
@@ -287,7 +289,7 @@ object RepoScoreLibraryClient {
                 ?.let { file -> runCatching { readDisk(file) }.getOrNull() }
             if (stale != null && stale.entries.isNotEmpty()) {
                 cache[key] = stale
-                return stale.entries
+                return Loaded(stale.entries, stale.at)
             }
             throw e
         }
@@ -317,7 +319,7 @@ object RepoScoreLibraryClient {
                 diskFile(cacheDir, key)?.writeText(serialize(stamped))
             }
         }
-        return entries
+        return Loaded(entries, stamped.at)
     }
 
     private fun diskFile(dir: File, key: String): File? {

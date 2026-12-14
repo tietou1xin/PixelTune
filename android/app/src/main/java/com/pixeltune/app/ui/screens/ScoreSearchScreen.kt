@@ -522,7 +522,7 @@ private fun RepoDirectoryCard(vm: MainViewModel, spec: String) {
                     when {
                         state?.busy == true -> "正在读取目录…"
                         state?.error != null -> state.error ?: ""
-                        state?.browse != null -> "${state.browse!!.root.midiCount} 个 MIDI"
+                        state?.browse != null -> "${state.browse!!.root.midiCount} 个 MIDI · ${cacheAgeLabel(state.browse.cachedAt)}"
                         else -> "点击展开目录"
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -558,11 +558,23 @@ private fun RepoDirectoryCard(vm: MainViewModel, spec: String) {
                     Spacer(Modifier.width(8.dp))
                     Text("正在读取仓库目录…", style = MaterialTheme.typography.bodySmall)
                 }
-                state.error != null -> Text(
-                    state.error ?: "读取失败",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Violet
-                )
+                state.error != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        state.error ?: "读取失败",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Violet,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "重试",
+                        color = Cyan,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { vm.loadRepoTree(spec, forceRefresh = true) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
                 else -> {
                     val root = state.browse!!.root
                     val dir = findRepoDir(root, path) ?: root
@@ -659,6 +671,17 @@ private fun RepoDirectoryCard(vm: MainViewModel, spec: String) {
                 }
             }
         }
+    }
+}
+
+private fun cacheAgeLabel(at: Long): String {
+    if (at <= 0) return "已缓存"
+    val minutes = ((System.currentTimeMillis() - at) / 60000).coerceAtLeast(0)
+    return when {
+        minutes < 1 -> "刚刚更新"
+        minutes < 60 -> "$minutes 分钟前"
+        minutes < 24 * 60 -> "${minutes / 60} 小时前"
+        else -> "${minutes / (24 * 60)} 天前"
     }
 }
 

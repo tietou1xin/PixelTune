@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -62,6 +64,7 @@ import com.pixeltune.app.ui.components.PixelLogo
 import com.pixeltune.app.ui.components.SectionHeader
 import com.pixeltune.app.ui.components.SurfaceCard
 import com.pixeltune.app.ui.theme.Blue
+import com.pixeltune.app.ui.theme.ContentMaxWidth
 import com.pixeltune.app.ui.theme.Cyan
 import com.pixeltune.app.ui.theme.Ink
 import com.pixeltune.app.ui.theme.Surface1
@@ -108,10 +111,12 @@ fun HomeScreen(
         PixelBackdrop()
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .align(Alignment.TopCenter)
+                .widthIn(max = ContentMaxWidth)
+                .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(top = 56.dp, bottom = 32.dp)
+                .padding(top = 40.dp, bottom = 32.dp)
         ) {
             // 品牌区
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -152,17 +157,17 @@ fun HomeScreen(
                     PixelBadge("LOCAL · 本地转换", Cyan)
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        "把一份乐谱\n变成 8-bit 芯片音乐",
+                        "把乐谱变成\n8-bit 芯片音乐",
                         style = MaterialTheme.typography.headlineSmall,
-                        lineHeight = 32.sp
+                        lineHeight = 30.sp
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        "导入 MIDI 或简谱，用芯片音源的脉冲波、波表和噪声通道重新编曲演奏。乐谱音高精确，成品立刻听得出原曲。",
+                        "MIDI / MusicXML / 简谱，本地识别、编曲、合成。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = onScorePicked,
@@ -215,7 +220,7 @@ fun HomeScreen(
             Spacer(Modifier.height(12.dp))
             StyleDropdown(vm)
 
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(20.dp))
             SectionHeader("最近的转换") {
                 TextButton(onClick = onOpenHistory) {
                     Text("全部", color = Cyan)

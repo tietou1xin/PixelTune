@@ -57,6 +57,7 @@ import com.pixeltune.app.ui.theme.Surface1
 import com.pixeltune.app.ui.theme.Surface2
 import com.pixeltune.app.ui.theme.TextSecondary
 import com.pixeltune.app.ui.theme.Violet
+import com.pixeltune.app.util.FileNames
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -139,6 +140,12 @@ fun ExportScreen(
                     unfocusedContainerColor = Surface1
                 )
             )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "将保存为 ${FileNames.withWav(fileName)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary
+            )
 
             Spacer(Modifier.height(18.dp))
             SurfaceCard(Modifier.fillMaxWidth()) {
@@ -189,7 +196,31 @@ fun ExportScreen(
                     Spacer(Modifier.width(8.dp))
                     Text("已保存到所选位置", color = Cyan)
                 }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    FileNames.withWav(fileName),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
                 Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        entity?.let { item ->
+                            item.outputPath?.let { path ->
+                                Exporter.share(
+                                    context, File(path),
+                                    Exporter.suggestedName(item.title, item.style)
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Surface2, contentColor = Cyan
+                    )
+                ) { Text("分享这个文件") }
+                Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = onDone,
                     modifier = Modifier.fillMaxWidth().height(46.dp),

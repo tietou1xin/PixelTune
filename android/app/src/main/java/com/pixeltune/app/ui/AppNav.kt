@@ -1,6 +1,11 @@
 package com.pixeltune.app.ui
 
 import android.net.Uri
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,7 +64,20 @@ fun AppNav(vm: MainViewModel, startUri: Uri? = null) {
         }
     }
 
-    NavHost(navController = nav, startDestination = Routes.HOME) {
+    NavHost(
+        navController = nav,
+        startDestination = Routes.HOME,
+        enterTransition = {
+            slideInHorizontally(animationSpec = tween(220), initialOffsetX = { it / 8 }) +
+                fadeIn(animationSpec = tween(220))
+        },
+        exitTransition = { fadeOut(animationSpec = tween(150)) },
+        popEnterTransition = { fadeIn(animationSpec = tween(180)) },
+        popExitTransition = {
+            slideOutHorizontally(animationSpec = tween(200), targetOffsetX = { it / 8 }) +
+                fadeOut(animationSpec = tween(200))
+        }
+    ) {
         composable(Routes.HOME) {
             HomeScreen(
                 vm = vm,

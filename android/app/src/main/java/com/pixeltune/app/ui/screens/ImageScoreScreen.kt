@@ -229,6 +229,27 @@ fun ImageScoreScreen(
                     )
                 }
             }
+            if (vm.aiBusy || vm.aiReasoning.isNotBlank() || vm.aiPartialContent.isNotBlank()) {
+                val step = when {
+                    text.isNotBlank() && !vm.aiBusy -> 4
+                    vm.aiPartialContent.isNotBlank() -> 3
+                    vm.aiReasoningTokens > 0 || vm.aiReasoning.isNotBlank() -> 2
+                    else -> 1
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("上传", "思考", "生成简谱", "校对").forEachIndexed { index, label ->
+                        Text(
+                            label,
+                            color = if (index + 1 <= step) Cyan else TextSecondary,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        if (index < 3) {
+                            Text("›", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
             if (vm.aiBusy || vm.aiReasoning.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
                 SurfaceCard(Modifier.fillMaxWidth()) {
