@@ -109,8 +109,8 @@ fun LibrarySettingsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     .verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    "本项目仅供学习交流，不提供、不托管任何 MIDI 文件。下面的乐谱来自你自行添加的第三方仓库，" +
-                        "内容与许可证由对应仓库及原作者负责。",
+                    "本项目仅供学习交流，不提供、不托管任何 MIDI 文件。默认预设为 MIT 许可证仓库；" +
+                        "GitHub 搜索不限制许可证，乐谱来自第三方仓库，内容与授权请自行确认。",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
@@ -239,9 +239,15 @@ fun LibrarySettingsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                         Spacer(Modifier.width(8.dp))
                         Text("正在搜索…", style = MaterialTheme.typography.bodySmall)
                     } else {
-                        Text("一键搜索 MIT 乐谱仓库", style = MaterialTheme.typography.bodySmall)
+                        Text("一键搜索乐谱仓库", style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "不限制许可证：会搜索并校验含 .mid 的公开仓库，第三方内容请自行确认授权。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary
+                )
                 vm.repoSearchError?.let {
                     Spacer(Modifier.height(4.dp))
                     Text(it, color = Violet, style = MaterialTheme.typography.bodySmall)
@@ -263,7 +269,7 @@ fun LibrarySettingsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                             Text(
                                 listOfNotNull(
                                     c.description.takeIf { it.isNotBlank() },
-                                    "MIT",
+                                    if (c.license.isBlank() || c.license.equals("NOASSERTION", true) || c.license.equals("OTHER", true)) "许可证未声明" else c.license,
                                     "★${c.stars}",
                                     "${c.midiCount} 个 MIDI"
                                 ).joinToString(" · "),

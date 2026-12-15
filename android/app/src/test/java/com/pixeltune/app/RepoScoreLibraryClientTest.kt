@@ -66,7 +66,8 @@ class RepoScoreLibraryClientTest {
             ]}
         """.trimIndent()
         val items = com.pixeltune.app.data.GitHubRepoSearchClient.parseItems(body)
-        assertEquals(listOf("a/midi-songs", "b/midi-parser"), items.map { it.fullName })
+        assertEquals(listOf("a/midi-songs", "b/midi-parser", "c/other"), items.map { it.fullName })
+        assertEquals("Apache-2.0", items[2].license)
         assertEquals(false, com.pixeltune.app.data.GitHubRepoSearchClient.looksLikeLibrary(items[0]))
         assertEquals(true, com.pixeltune.app.data.GitHubRepoSearchClient.looksLikeLibrary(items[1]))
     }

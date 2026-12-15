@@ -9,7 +9,8 @@ import java.net.URLEncoder
 /**
  * 一键从 GitHub 搜索可用的乐谱仓库。
  *
- * 只返回 MIT 许可证、未归档、体积合理的仓库；候选仓库里的 .mid 实际数量由添加时校验。
+ * 不限制许可证（搜索使用公开 GitHub 仓库属于用户自行选择来源）；只跳过归档、体积过大的仓库，
+ * 候选仓库里的 .mid 实际数量由添加时校验。
  */
 object GitHubRepoSearchClient {
 
@@ -28,9 +29,9 @@ object GitHubRepoSearchClient {
 
     fun search(token: String = "", limit: Int = 24): List<Candidate> {
         val queries = listOf(
-            "midi in:name,description license:mit stars:>1",
-            "midi in:name,description,readme license:mit stars:>20",
-            "musicxml in:name,description license:mit"
+            "midi in:name,description stars:>1",
+            "midi in:name,description,readme stars:>20",
+            "musicxml in:name,description"
         )
         val found = LinkedHashMap<String, Candidate>()
         var errors = 0
@@ -61,7 +62,7 @@ object GitHubRepoSearchClient {
             val o = arr.optJSONObject(i) ?: continue
             if (o.optBoolean("archived", false)) continue
             val lic = o.optJSONObject("license")?.optString("spdx_id").orEmpty()
-            if (!lic.equals("MIT", ignoreCase = true)) continue
+                .takeIf { it.isNotBlank() } ?: "未声明"
             val size = o.optInt("size")
             if (size > 400_000) continue // >400MB 的仓库扫文件列表会太慢
             val full = o.optString("full_name").trim()

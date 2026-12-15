@@ -432,7 +432,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var repoSearchResults by mutableStateOf<List<RepoSearchItem>>(emptyList())
         private set
 
-    /** 一键从 GitHub 搜索 MIT 许可证的乐谱仓库，并逐个校验确实能读到 MIDI。 */
+    /** 一键从 GitHub 搜索乐谱仓库（不限制许可证），并逐个校验确实能读到 MIDI。 */
     fun searchGitHubRepos(token: String) {
         if (repoSearchBusy) return
         repoSearchBusy = true
