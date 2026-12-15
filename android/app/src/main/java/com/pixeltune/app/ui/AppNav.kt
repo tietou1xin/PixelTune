@@ -116,10 +116,7 @@ fun AppNav(vm: MainViewModel, startUri: Uri? = null) {
         composable(Routes.SCORE_IMPORT) {
             com.pixeltune.app.ui.screens.ScoreImportScreen(
                 vm = vm,
-                onConfirm = {
-                    vm.startScoreConversion()
-                    nav.navigate(Routes.PROGRESS)
-                },
+                onConfirm = { nav.navigate(Routes.CONFIGURE) },
                 onBack = { nav.popBackStack() }
             )
         }
@@ -136,7 +133,7 @@ fun AppNav(vm: MainViewModel, startUri: Uri? = null) {
             ConfigureScreen(
                 vm = vm,
                 onStart = {
-                    vm.startConversion()
+                    if (vm.score != null) vm.startScoreConversion() else vm.startConversion()
                     nav.navigate(Routes.PROGRESS)
                 },
                 onBack = { nav.popBackStack() }

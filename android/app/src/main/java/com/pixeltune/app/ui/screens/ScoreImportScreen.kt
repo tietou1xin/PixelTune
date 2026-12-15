@@ -117,7 +117,7 @@ fun ScoreImportScreen(
                         disabledContainerColor = Surface2, disabledContentColor = TextSecondary
                     )
                 ) {
-                    Text("开始转换 8-bit", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text("下一步：转换设置", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 }
             }
         }

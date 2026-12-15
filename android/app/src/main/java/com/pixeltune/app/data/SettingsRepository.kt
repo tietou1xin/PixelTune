@@ -17,7 +17,7 @@ private val Context.dataStore by preferencesDataStore(name = "settings")
 data class UserDefaults(
     val style: ChipStyle = ChipStyle.NES_CLASSIC,
     val quality: QualityPreset = QualityPreset.BALANCED,
-    val melodyRetention: Float = 0.85f,
+    val melodyRetention: Float = 1.0f,
     val complexity: Float = 0.55f,
     val addDrums: Boolean = true,
     val snapToKey: Boolean = false
@@ -120,7 +120,9 @@ class SettingsRepository(private val context: Context) {
                 .getOrDefault(ChipStyle.NES_CLASSIC),
             quality = runCatching { QualityPreset.valueOf(prefs[Keys.quality] ?: "") }
                 .getOrDefault(QualityPreset.BALANCED),
-            melodyRetention = prefs[Keys.melody]?.toFloatOrNull() ?: 0.85f,
+            // 旧版本默认值 0.85 会让 MIDI 乐谱里力度偏低的短音被随机删掉，升级后统一迁移为 1.0
+            melodyRetention = prefs[Keys.melody]?.toFloatOrNull()
+                ?.let { if (it == 0.85f) 1.0f else it } ?: 1.0f,
             complexity = prefs[Keys.complexity]?.toFloatOrNull() ?: 0.55f,
             addDrums = prefs[Keys.drums]?.toBooleanStrictOrNull() ?: true,
             snapToKey = prefs[Keys.snap]?.toBooleanStrictOrNull() ?: false

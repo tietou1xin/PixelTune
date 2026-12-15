@@ -112,7 +112,11 @@ object Styles {
  * 规则（与 docs/ALGORITHM.md 一致）：旋律优先、单声道不重叠、
  * 和弦简化为琶音、低音缺失时用和弦根音、密度保护、可选装饰音。
  */
-class Arranger(private val params: EngineParams) {
+class Arranger(
+    private val params: EngineParams,
+    /** 乐谱输入：音符准确，默认不做力度/随机删音，也不对主旋律做密度截断。 */
+    private val scoreMode: Boolean = false
+) {
 
     private val style = Styles.of(params.style)
 
@@ -375,8 +379,15 @@ class Arranger(private val params: EngineParams) {
         if (retention >= 0.99f || notes.isEmpty()) return notes
         val out = ArrayList<Note>()
         for ((i, n) in notes.withIndex()) {
-            if (n.dur > 0.55 || i % 4 == 0 || n.velocity > 0.75f) out.add(n)
-            else if (pseudoRandom(i) < retention) out.add(n)
+            if (n.dur > 0.55 || i % 4 == 0) { out.add(n); continue }
+            if (scoreMode) {
+                // 乐谱音符来自解析而非识别，力度常被统一写成 80/127 等偏低值；
+                // 这里不再看 velocity / 伪随机，只在用户明确调低保留度时按比例确定性精简。
+                val threshold = (retention.coerceIn(0f, 1f) * 100).roundToInt()
+                if ((i * 37 % 100) < threshold) out.add(n)
+            } else if (n.velocity > 0.75f || pseudoRandom(i) < retention) {
+                out.add(n)
+            }
         }
         return out
     }
@@ -396,7 +407,12 @@ class Arranger(private val params: EngineParams) {
         val win = 60.0 / bpm
         val byChannel = notes.groupBy { it.channel }
         val out = ArrayList<ChipNote>()
-        for ((_, list) in byChannel) {
+        for ((ch, list) in byChannel) {
+            // 乐谱输入的主旋律不做密度截断：宁可伴奏少一点，也不吞旋律音。
+            if (scoreMode && ch == style.channels[0]) {
+                out.addAll(list)
+                continue
+            }
             val kept = ArrayList<ChipNote>()
             for (n in list.sortedBy { it.start }) {
                 val recent = kept.count { n.start - it.start in 0.0..win }

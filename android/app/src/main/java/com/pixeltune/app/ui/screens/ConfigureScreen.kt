@@ -78,6 +78,7 @@ fun ConfigureScreen(
 ) {
     var advanced by remember { mutableStateOf(false) }
     val params = vm.params
+    val isScore = vm.score != null
     val context = LocalContext.current
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -97,7 +98,7 @@ fun ConfigureScreen(
         containerColor = Ink,
         topBar = {
             TopAppBar(
-                title = { Text("转换配置") },
+                title = { Text(if (isScore) "乐谱转换设置" else "转换配置") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
@@ -123,7 +124,8 @@ fun ConfigureScreen(
                     Text("开始转换", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 }
                 Text(
-                    "3 分钟歌曲通常需要 10–40 秒，可在通知栏查看进度。",
+                    if (isScore) "乐谱音高精确，通常几秒内完成转换；结果在试听页与原谱对比。"
+                    else "3 分钟歌曲通常需要 10–40 秒，可在通知栏查看进度。",
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
@@ -180,6 +182,14 @@ fun ConfigureScreen(
                 label = "${(params.melodyRetention * 100).roundToInt()}%",
                 onChange = { vm.setMelodyRetention(it) }
             )
+            if (isScore) {
+                Text(
+                    "乐谱输入默认 100% 保留全部旋律音；调低后才会按比例精简短音（不再随机丢音）。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+            }
             SliderRow(
                 title = "编曲复杂度",
                 value = params.complexity,

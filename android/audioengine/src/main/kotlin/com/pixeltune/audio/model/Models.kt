@@ -22,7 +22,7 @@ enum class QualityPreset(val label: String) {
 data class EngineParams(
     val style: ChipStyle = ChipStyle.NES_CLASSIC,
     val quality: QualityPreset = QualityPreset.BALANCED,
-    val melodyRetention: Float = 0.85f,
+    val melodyRetention: Float = 1.0f,
     val complexity: Float = 0.55f,
     val tempoScale: Float = 1.0f,
     val quantizeStrength: Float = 0.85f,

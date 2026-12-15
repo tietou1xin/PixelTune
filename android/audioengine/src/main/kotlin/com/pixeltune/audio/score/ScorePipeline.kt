@@ -71,7 +71,7 @@ object ScorePipeline {
 
         // ---------- 编曲 ----------
         stage(Stage.ARRANGING, 0.2f)
-        val chipEvents = Arranger(params).arrange(events)
+        val chipEvents = Arranger(params, scoreMode = true).arrange(events)
         stage(Stage.ARRANGING, 1f)
         mark("arrange")
 

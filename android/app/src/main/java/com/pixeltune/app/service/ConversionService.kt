@@ -160,7 +160,7 @@ class ConversionService : Service() {
                 .getOrDefault(ChipStyle.NES_CLASSIC),
             quality = runCatching { QualityPreset.valueOf(intent.getStringExtra(EXTRA_QUALITY) ?: "") }
                 .getOrDefault(QualityPreset.BALANCED),
-            melodyRetention = intent.getFloatExtra(EXTRA_MELODY, 0.95f),
+            melodyRetention = intent.getFloatExtra(EXTRA_MELODY, 1.0f),
             complexity = intent.getFloatExtra(EXTRA_COMPLEXITY, 0.55f),
             tempoScale = intent.getFloatExtra(EXTRA_TEMPO, 1.0f),
             addDrums = intent.getBooleanExtra(EXTRA_DRUMS, true)
