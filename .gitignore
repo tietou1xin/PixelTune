@@ -25,3 +25,6 @@ prototype/out/
 # Large build artifacts (keep SHA256SUMS.txt and screenshots)
 dist/*.apk
 dist/*.wav
+
+# Intro video workspace (all assets, audio, fonts and renders stay local)
+/promo-video/
