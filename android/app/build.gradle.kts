@@ -20,6 +20,19 @@ fun localQuoted(key: String): String =
     "\"" + localProps.getProperty(key).orEmpty().trim()
         .replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
+// 发布签名：文件路径 / 别名可放在 local.properties（非机密）；
+// 密码只从环境变量读取（本地由 Avibe Vault 注入，CI 用仓库 Secret），不进仓库。
+val releaseStorePath: String? =
+    System.getenv("PIXELTUNE_KEYSTORE") ?: localProps.getProperty("pixeltune.storeFile")
+val releaseStorePassword: String? = System.getenv("PIXELTUNE_KEYSTORE_PASSWORD")
+val releaseKeyAlias: String =
+    System.getenv("PIXELTUNE_KEY_ALIAS") ?: localProps.getProperty("pixeltune.keyAlias") ?: "pixeltune"
+val releaseKeyPassword: String? =
+    System.getenv("PIXELTUNE_KEY_PASSWORD") ?: releaseStorePassword
+val hasReleaseSigning: Boolean = !releaseStorePath.isNullOrBlank() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    rootProject.file(releaseStorePath).exists()
+
 android {
     namespace = "com.pixeltune.app"
     compileSdk = 35
@@ -29,11 +42,22 @@ android {
         applicationId = "com.pixeltune.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10606
-        versionName = "1.6.6"
+        versionCode = 10607
+        versionName = "1.6.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -44,11 +68,14 @@ android {
             buildConfigField("String", "AI_DEFAULT_MODEL", localQuoted("pixeltune.aiModel"))
         }
         release {
+            // 没有配置生产 keystore 时产出未签名 APK，避免再次误用 debug 签名。
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             buildConfigField("String", "AI_DEFAULT_BASE", "\"\"")
             buildConfigField("String", "AI_DEFAULT_MODEL", "\"\"")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

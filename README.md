@@ -46,6 +46,16 @@ pixeltune.aiBase=http://<gateway>/v1/chat/completions
 pixeltune.aiModel=<model-id>
 ```
 
+### 发布签名
+
+keystore 和密码都不进仓库：
+
+- 路径与别名写在 `android/local.properties` 的 `pixeltune.storeFile` / `pixeltune.keyAlias`
+- 密码只从环境变量 `PIXELTUNE_KEYSTORE_PASSWORD`、`PIXELTUNE_KEY_PASSWORD` 读取
+- 未配置 keystore 时 `assembleRelease` 产出**未签名** APK（不会回退到 debug 签名）
+
+正式签名与 debug 签名的包不能互相覆盖升级，切换签名需要先卸载旧包。
+
 ## 文档
 
 - [架构](docs/ARCHITECTURE.md)
