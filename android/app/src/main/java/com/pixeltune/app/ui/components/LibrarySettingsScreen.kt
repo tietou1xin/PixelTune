@@ -210,134 +210,6 @@ fun LibrarySettingsScreen(vm: MainViewModel, onDismiss: () -> Unit) {
                 }
             }
 
-            // 已添加仓库
-            item {
-                SurfaceCard(Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = enabled, onCheckedChange = { enabled = it })
-                        Text("启用 GitHub / Gitee 仓库来源", style = MaterialTheme.typography.titleSmall)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "已添加的仓库（${repos.size}）",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Cyan
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    if (repos.isEmpty()) {
-                        Text(
-                            "还没有添加仓库，可以从下面推荐里添加，或搜索公开仓库。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                    } else {
-                        repos.forEach { spec ->
-                            val (host, name) = repoLabel(spec)
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                PixelBadge(host, if (host == "Gitee") Coral else Cyan)
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    name,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                TextButton(
-                                    onClick = { if (!addBusy) repos = repos - spec },
-                                    enabled = !addBusy
-                                ) { Text("删除", color = Coral) }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = input,
-                            onValueChange = { input = it; addError = null },
-                            label = { Text("手动添加仓库") },
-                            placeholder = { Text("owner/repo 或仓库链接") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                            textStyle = MaterialTheme.typography.bodySmall,
-                            isError = addError != null
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = { validateAndAdd(input) },
-                            enabled = !addBusy && input.isNotBlank(),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Surface2, contentColor = Cyan,
-                                disabledContainerColor = Surface2, disabledContentColor = TextSecondary
-                            )
-                        ) {
-                            if (addBusy) {
-                                CircularProgressIndicator(Modifier.size(16.dp), color = Cyan, strokeWidth = 2.dp)
-                            } else {
-                                Text("校验添加", style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                    addError?.let {
-                        Spacer(Modifier.height(6.dp))
-                        Text(it, color = Violet, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-
-            // 推荐仓库
-            item {
-                SurfaceCard(Modifier.fillMaxWidth()) {
-                    Text("推荐仓库", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "默认预设（MIT 仓库 + 最早的 4 个来源），点击添加",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    ScoreLibraryConfig.PRESET_REPOS.forEach { spec ->
-                        val (_, name) = repoLabel(spec)
-                        val license = ScoreLibraryConfig.PRESET_LICENSE[spec] ?: "MIT"
-                        val added = isAdded(spec)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    name,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    listOf(
-                                        if (spec.startsWith("https://gitee.com", true)) "Gitee" else "GitHub",
-                                        license
-                                    ).joinToString(" · "),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (license == "MIT") Cyan else TextSecondary
-                                )
-                            }
-                            TextButton(
-                                onClick = { addLocal(spec) },
-                                enabled = !added && !addBusy
-                            ) {
-                                Text(
-                                    if (added) "已添加" else "添加",
-                                    color = if (added) TextSecondary else Cyan
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
             // 搜索 GitHub + Gitee
             item {
                 SurfaceCard(Modifier.fillMaxWidth()) {
@@ -473,6 +345,134 @@ fun LibrarySettingsScreen(vm: MainViewModel, onDismiss: () -> Unit) {
                                         color = if (vm.repoSearchHasMore) Cyan else TextSecondary
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 已添加仓库
+            item {
+                SurfaceCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = enabled, onCheckedChange = { enabled = it })
+                        Text("启用 GitHub / Gitee 仓库来源", style = MaterialTheme.typography.titleSmall)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "已添加的仓库（${repos.size}）",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Cyan
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    if (repos.isEmpty()) {
+                        Text(
+                            "还没有添加仓库，可以从下面推荐里添加，或搜索公开仓库。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    } else {
+                        repos.forEach { spec ->
+                            val (host, name) = repoLabel(spec)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                PixelBadge(host, if (host == "Gitee") Coral else Cyan)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    name,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                TextButton(
+                                    onClick = { if (!addBusy) repos = repos - spec },
+                                    enabled = !addBusy
+                                ) { Text("删除", color = Coral) }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = input,
+                            onValueChange = { input = it; addError = null },
+                            label = { Text("手动添加仓库") },
+                            placeholder = { Text("owner/repo 或仓库链接") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            isError = addError != null
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = { validateAndAdd(input) },
+                            enabled = !addBusy && input.isNotBlank(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Surface2, contentColor = Cyan,
+                                disabledContainerColor = Surface2, disabledContentColor = TextSecondary
+                            )
+                        ) {
+                            if (addBusy) {
+                                CircularProgressIndicator(Modifier.size(16.dp), color = Cyan, strokeWidth = 2.dp)
+                            } else {
+                                Text("校验添加", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    addError?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(it, color = Violet, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+
+            // 推荐仓库
+            item {
+                SurfaceCard(Modifier.fillMaxWidth()) {
+                    Text("推荐仓库", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "默认预设（MIT 仓库 + 最早的 4 个来源），点击添加",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    ScoreLibraryConfig.PRESET_REPOS.forEach { spec ->
+                        val (_, name) = repoLabel(spec)
+                        val license = ScoreLibraryConfig.PRESET_LICENSE[spec] ?: "MIT"
+                        val added = isAdded(spec)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    name,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    listOf(
+                                        if (spec.startsWith("https://gitee.com", true)) "Gitee" else "GitHub",
+                                        license
+                                    ).joinToString(" · "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (license == "MIT") Cyan else TextSecondary
+                                )
+                            }
+                            TextButton(
+                                onClick = { addLocal(spec) },
+                                enabled = !added && !addBusy
+                            ) {
+                                Text(
+                                    if (added) "已添加" else "添加",
+                                    color = if (added) TextSecondary else Cyan
+                                )
                             }
                         }
                     }
