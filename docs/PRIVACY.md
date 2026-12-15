@@ -41,7 +41,8 @@ PixelTune（以下简称“本应用”）是一款在设备本地运行的 8-bi
 | --- | --- |
 | `INTERNET` | 乐谱搜索（Mutopia）与可选的大模型识谱 |
 | `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_DATA_SYNC` | 转换期间保持前台服务，避免被系统中断 |
-| `POST_NOTIFICATIONS` | 显示转换进度通知（Android 13+） |
+| `POST_NOTIFICATIONS` | 显示转换进度与 AI 识谱保活通知（Android 13+） |
+| `WAKE_LOCK` / `ACCESS_WIFI_STATE` / `CHANGE_WIFI_STATE` | AI 识谱期间保持 CPU 与 Wi-Fi 唤醒，避免锁屏中断请求 |
 | SAF 授予的 URI 读权限 | 读取你选择的音频/乐谱文件 |
 
 本应用不申请存储写入权限、不申请位置、通讯录、相机、麦克风权限。

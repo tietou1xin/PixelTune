@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
 
     <!-- 局域网视觉模型（Ollama / LM Studio / Magpie）常用 HTTP；仅访问用户配置的地址。
          公网明文 HTTP 在 AiScoreClient.requireSafeUrl 中被拒绝，避免 API Key 被明文发送。 -->

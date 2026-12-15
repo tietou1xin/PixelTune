@@ -11,7 +11,9 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import android.content.pm.ServiceInfo
 import com.pixeltune.app.MainActivity
 
 /**
@@ -37,8 +39,15 @@ class AiKeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(NOTIFICATION_ID, buildNotification())
-        acquireLocks()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceCompat.startForeground(
+                this, NOTIFICATION_ID, buildNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, buildNotification())
+        }
+        runCatching { acquireLocks() }
         return START_NOT_STICKY
     }
 
@@ -47,8 +56,8 @@ class AiKeepAliveService : Service() {
             val pm = getSystemService(POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PixelTune:ai").apply {
                 setReferenceCounted(false)
-                // 上限 20 分钟，防止异常情况下一直持有。
-                acquire(20 * 60 * 1000L)
+                // 上限 35 分钟，防止异常情况下一直持有。
+                acquire(35 * 60 * 1000L)
             }
         }
         if (wifiLock == null) {
@@ -61,7 +70,7 @@ class AiKeepAliveService : Service() {
             }
             wifiLock = lock.apply {
                 setReferenceCounted(false)
-                acquire()
+                runCatching { acquire() }
             }
         }
     }

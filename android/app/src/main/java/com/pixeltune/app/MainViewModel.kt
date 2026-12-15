@@ -2,6 +2,8 @@ package com.pixeltune.app
 
 import android.app.Application
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -17,6 +19,7 @@ import com.pixeltune.app.data.SettingsRepository
 import com.pixeltune.app.data.UserDefaults
 import com.pixeltune.app.data.db.ConversionEntity
 import com.pixeltune.app.service.AiKeepAliveService
+import com.pixeltune.audio.score.JianpuTextNormalizer
 import com.pixeltune.app.util.FileNames
 import com.pixeltune.app.util.Waveform
 import com.pixeltune.audio.model.ChipStyle
@@ -303,6 +306,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 取消正在进行的识谱/修正，并断开 socket。 */
     fun cancelAi() {
+        aiRunId++
         aiJob?.cancel()
         aiJob = null
         runCatching { com.pixeltune.app.data.AiScoreClient.cancelActive() }
@@ -503,15 +507,59 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repoSearchHasMore = false
     }
 
-    /** 用视觉大模型识别图片简谱；结果交回调写入校对编辑器。 */
-    fun recognizeWithAi(uri: Uri, onResult: (String?, String?) -> Unit) {
-        if (aiBusy) return
+    // 识谱页可见状态放在 ViewModel：锁屏、Activity 重建、去设置页再返回都不会丢结果，也不依赖旧闭包。
+    var aiImageUri by mutableStateOf<Uri?>(null)
+    var aiInputText by mutableStateOf("")
+    var aiScoreTitle by mutableStateOf("")
+    var aiStatusMessage by mutableStateOf<String?>(null)
+    var aiErrorMessage by mutableStateOf<String?>(null)
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile
+    private var aiRunId = 0
+
+    /** 流式回调运行在 IO 线程，统一切回主线程更新 Compose 状态，避免息屏/恢复时界面状态错乱。 */
+    private fun postAiProgress(runId: Int, reasoning: String, content: String, tokens: Int) {
+        val r = reasoning.takeLast(800)
+        val c = content.takeLast(400)
+        mainHandler.post {
+            if (!aiBusy || aiRunId != runId) return@post
+            aiReasoning = r
+            aiReasoningTokens = tokens
+            aiPartialContent = c
+        }
+    }
+
+    private fun beginAiStage(stage: String): Int {
+        aiRunId++
         aiBusy = true
-        aiStage = "模型正在读谱…"
+        aiStage = stage
         aiReasoning = ""
         aiReasoningTokens = 0
         aiPartialContent = ""
+        aiErrorMessage = null
         startAiKeepAlive()
+        return aiRunId
+    }
+
+    private fun finishAiStage() {
+        aiBusy = false
+        aiStage = null
+        stopAiKeepAlive()
+    }
+
+    /** 选择图片（状态由 ViewModel 持有，锁屏/重建后仍保留）。 */
+    fun pickAiImage(uri: Uri) {
+        aiImageUri = uri
+        aiStatusMessage = "图片已选择，点「AI 识谱」上传识别"
+        aiErrorMessage = null
+    }
+
+    /** 用视觉大模型识别图片简谱；结果直接写回 ViewModel 状态。 */
+    fun recognizeImageWithAi(uri: Uri) {
+        if (aiBusy) return
+        val runId = beginAiStage("模型正在读谱…")
         aiJob = viewModelScope.launch {
             val cfg = aiConfig
             val r = try {
@@ -522,37 +570,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             ?: error("无法读取图片")
                         val mime = com.pixeltune.app.data.AiScoreClient.mimeOf(bytes)
                         com.pixeltune.app.data.AiScoreClient.recognize(bytes, mime, cfg) { reasoning, content, rt, _ ->
-                            aiReasoning = reasoning.takeLast(800)
-                            aiReasoningTokens = rt
-                            aiPartialContent = content.takeLast(400)
+                            postAiProgress(runId, reasoning, content, rt)
                         }
                     }
                 }
             } finally {
-                aiBusy = false
-                aiStage = null
-                stopAiKeepAlive()
+                finishAiStage()
             }
             if (!isActive) return@launch
-            r.onSuccess { onResult(it, null) }
-                .onFailure { onResult(null, it.message ?: "AI 识谱失败") }
+            r.onSuccess { result ->
+                val normalized = JianpuTextNormalizer.normalize(result)
+                aiInputText = normalized
+                if (aiScoreTitle.isBlank()) {
+                    val detected = Regex(
+                        "(?im)^(?:title|曲名|歌名|标题)\\s*[=:：]\\s*(.+)$"
+                    ).find(normalized)?.groupValues?.get(1)?.trim()
+                    if (!detected.isNullOrBlank()) aiScoreTitle = detected
+                }
+                aiStatusMessage = "AI 识别完成，请务必校对"
+                aiErrorMessage = null
+            }.onFailure { e ->
+                aiErrorMessage = e.message ?: "AI 识谱失败"
+            }
         }
     }
 
     /** 带着图片 + 当前简谱 + 用户修正要求，让模型重出一版。 */
-    fun reviseWithAi(
-        uri: Uri,
-        current: String,
-        instruction: String,
-        onResult: (String?, String?) -> Unit
-    ) {
+    fun reviseImageWithAi(uri: Uri, instruction: String) {
         if (aiBusy) return
-        aiBusy = true
-        aiStage = "模型正在按你的要求修正…"
-        aiReasoning = ""
-        aiReasoningTokens = 0
-        aiPartialContent = ""
-        startAiKeepAlive()
+        val runId = beginAiStage("模型正在按你的要求修正…")
+        val current = aiInputText
         aiJob = viewModelScope.launch {
             val cfg = aiConfig
             val r = try {
@@ -563,32 +610,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             ?: error("无法读取图片")
                         val mime = com.pixeltune.app.data.AiScoreClient.mimeOf(bytes)
                         com.pixeltune.app.data.AiScoreClient.revise(bytes, mime, current, instruction, cfg) { reasoning, content, rt, _ ->
-                            aiReasoning = reasoning.takeLast(800)
-                            aiReasoningTokens = rt
-                            aiPartialContent = content.takeLast(400)
+                            postAiProgress(runId, reasoning, content, rt)
                         }
                     }
                 }
             } finally {
-                aiBusy = false
-                aiStage = null
-                stopAiKeepAlive()
+                finishAiStage()
             }
             if (!isActive) return@launch
-            r.onSuccess { onResult(it, null) }
-                .onFailure { onResult(null, it.message ?: "AI 修正失败") }
+            r.onSuccess { result ->
+                aiInputText = JianpuTextNormalizer.normalize(result)
+                aiStatusMessage = "AI 已按你的意见修正，请校对"
+                aiErrorMessage = null
+            }.onFailure { e ->
+                aiErrorMessage = e.message ?: "AI 修正失败"
+            }
         }
     }
 
     /** 让大模型只做格式整理（不改音高、不增删音符），用于识谱/粘贴后的简谱文本。 */
-    fun refineWithAi(text: String, onResult: (String?, String?) -> Unit) {
+    fun refineAiText() {
         if (aiBusy) return
+        val text = aiInputText
         if (text.isBlank()) {
-            onResult(null, "请先输入或识别简谱")
+            aiErrorMessage = "请先输入或识别简谱"
             return
         }
-        aiBusy = true
-        startAiKeepAlive()
+        beginAiStage("模型正在整理格式…")
         aiJob = viewModelScope.launch {
             val cfg = aiConfig
             val r = try {
@@ -596,12 +644,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching { com.pixeltune.app.data.AiScoreClient.refine(text, cfg) }
                 }
             } finally {
-                aiBusy = false
-                stopAiKeepAlive()
+                finishAiStage()
             }
             if (!isActive) return@launch
-            r.onSuccess { onResult(it, null) }
-                .onFailure { onResult(null, it.message ?: "AI 整理失败") }
+            r.onSuccess { result ->
+                aiInputText = result
+                aiStatusMessage = "AI 已整理格式，请务必校对"
+                aiErrorMessage = null
+            }.onFailure { e ->
+                aiErrorMessage = e.message ?: "AI 整理失败"
+            }
         }
     }
 

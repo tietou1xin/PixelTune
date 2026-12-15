@@ -1,6 +1,9 @@
 package com.pixeltune.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -49,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,6 +65,7 @@ import com.pixeltune.app.ui.theme.Ink
 import com.pixeltune.app.ui.theme.Surface2
 import com.pixeltune.app.ui.theme.TextSecondary
 import com.pixeltune.app.ui.theme.Violet
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 
 /**
@@ -77,16 +82,25 @@ fun ImageScoreScreen(
     onOpenAiSettings: () -> Unit,
     onBack: () -> Unit
 ) {
-    var text by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf<String?>(null) }
-    var imageUri by remember { mutableStateOf<Uri?>(null) }
     var showAiConfirm by remember { mutableStateOf(false) }
     var showAiRefineConfirm by remember { mutableStateOf(false) }
     var showFixConfirm by remember { mutableStateOf(false) }
     var fixNote by remember { mutableStateOf("") }
-    var scoreTitle by remember { mutableStateOf("") }
-    var aiError by remember { mutableStateOf<String?>(null) }
     var elapsedSec by remember { mutableStateOf(0) }
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    fun startAiWithPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        vm.aiImageUri?.let { vm.recognizeImageWithAi(it) }
+    }
 
     LaunchedEffect(vm.aiBusy) {
         elapsedSec = 0
@@ -96,30 +110,9 @@ fun ImageScoreScreen(
         }
     }
 
-    fun runAi(u: Uri) {
-        aiError = null
-        vm.recognizeWithAi(u) { result, err ->
-            if (result != null) {
-                val normalized = JianpuTextNormalizer.normalize(result)
-                text = normalized
-                if (scoreTitle.isBlank()) {
-                    val detected = Regex(
-                        "(?im)^(?:title|曲名|歌名|标题)\\s*[=:：]\\s*(.+)$"
-                    ).find(normalized)?.groupValues?.get(1)?.trim()
-                    if (!detected.isNullOrBlank()) scoreTitle = detected
-                }
-                status = "AI 识别完成，请务必校对"
-            } else {
-                aiError = err ?: "AI 识谱失败"
-            }
-        }
-    }
-
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        imageUri = uri
-        status = "图片已选择，点「AI 识谱」上传识别"
-        aiError = null
+        vm.pickAiImage(uri)
     }
 
     Scaffold(
@@ -145,9 +138,9 @@ fun ImageScoreScreen(
             ) {
                 Button(
                     onClick = {
-                        if (text.isNotBlank()) vm.importJianpuText(text, scoreTitle) { ok -> if (ok) onImported() }
+                        if (vm.aiInputText.isNotBlank()) vm.importJianpuText(vm.aiInputText, vm.aiScoreTitle) { ok -> if (ok) onImported() }
                     },
-                    enabled = text.isNotBlank(),
+                    enabled = vm.aiInputText.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -170,7 +163,7 @@ fun ImageScoreScreen(
                     Column(Modifier.weight(1f)) {
                         Text("选择简谱图片", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            if (imageUri == null) "支持照片 / 截图；识别后先校对再转换"
+                            if (vm.aiImageUri == null) "支持照片 / 截图；识别后先校对再转换"
                             else "已选择图片，可重新选择",
                             style = MaterialTheme.typography.bodySmall, color = TextSecondary
                         )
@@ -184,7 +177,7 @@ fun ImageScoreScreen(
                 onClick = {
                     when {
                         !vm.aiConfig.enabled -> onOpenAiSettings()
-                        imageUri == null -> aiError = "请先选择图片"
+                        vm.aiImageUri == null -> vm.aiErrorMessage = "请先选择图片"
                         else -> showAiConfirm = true
                     }
                 }
@@ -217,7 +210,7 @@ fun ImageScoreScreen(
                     }
                 }
             }
-            aiError?.let {
+            vm.aiErrorMessage?.let {
                 Spacer(Modifier.height(6.dp))
                 Text(it, color = Violet, style = MaterialTheme.typography.bodySmall)
             }
@@ -238,7 +231,7 @@ fun ImageScoreScreen(
             }
             if (vm.aiBusy || vm.aiReasoning.isNotBlank() || vm.aiPartialContent.isNotBlank()) {
                 val step = when {
-                    text.isNotBlank() && !vm.aiBusy -> 4
+                    vm.aiInputText.isNotBlank() && !vm.aiBusy -> 4
                     vm.aiPartialContent.isNotBlank() -> 3
                     vm.aiReasoningTokens > 0 || vm.aiReasoning.isNotBlank() -> 2
                     else -> 1
@@ -283,8 +276,8 @@ fun ImageScoreScreen(
 
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
-                value = scoreTitle,
-                onValueChange = { scoreTitle = it },
+                value = vm.aiScoreTitle,
+                onValueChange = { vm.aiScoreTitle = it },
                 label = { Text("曲名（用于记录和导出文件名）") },
                 placeholder = { Text("例如：茉莉花") },
                 singleLine = true,
@@ -300,7 +293,7 @@ fun ImageScoreScreen(
                 TextButton(
                     onClick = {
                         when {
-                            text.isBlank() -> status = "请先识别或手动输入简谱"
+                            vm.aiInputText.isBlank() -> vm.aiStatusMessage = "请先识别或手动输入简谱"
                             vm.aiConfig.enabled -> showAiRefineConfirm = true
                             else -> onOpenAiSettings()
                         }
@@ -321,7 +314,7 @@ fun ImageScoreScreen(
                 style = MaterialTheme.typography.bodySmall, color = TextSecondary
             )
             Spacer(Modifier.height(10.dp))
-            if (text.isNotBlank()) {
+            if (vm.aiInputText.isNotBlank()) {
                 SurfaceCard(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("乐谱预览", style = MaterialTheme.typography.labelMedium, color = Cyan)
@@ -333,13 +326,13 @@ fun ImageScoreScreen(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    JianpuScoreView(text)
+                    JianpuScoreView(vm.aiInputText)
                 }
                 Spacer(Modifier.height(10.dp))
             }
             OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
+                value = vm.aiInputText,
+                onValueChange = { vm.aiInputText = it },
                 modifier = Modifier.fillMaxWidth().height(280.dp),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
@@ -363,7 +356,7 @@ fun ImageScoreScreen(
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = { showFixConfirm = true },
-                enabled = imageUri != null && text.isNotBlank() && fixNote.isNotBlank() && !vm.aiBusy,
+                enabled = vm.aiImageUri != null && vm.aiInputText.isNotBlank() && fixNote.isNotBlank() && !vm.aiBusy,
                 modifier = Modifier.fillMaxWidth().height(46.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -373,7 +366,7 @@ fun ImageScoreScreen(
                 )
             ) { Text("让 AI 按这些意见修正", fontSize = 14.sp) }
 
-            status?.let {
+            vm.aiStatusMessage?.let {
                 Spacer(Modifier.height(8.dp))
                 Text(it, color = Violet, style = MaterialTheme.typography.bodySmall)
             }
@@ -397,7 +390,7 @@ fun ImageScoreScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showAiConfirm = false
-                    imageUri?.let { runAi(it) }
+                    startAiWithPermission()
                 }) { Text("上传并识别", color = Violet) }
             },
             dismissButton = { TextButton(onClick = { showAiConfirm = false }) { Text("取消") } }
@@ -414,15 +407,8 @@ fun ImageScoreScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showAiRefineConfirm = false
-                    aiError = null
-                    vm.refineWithAi(text) { result, err ->
-                        if (result != null) {
-                            text = result
-                            status = "AI 已整理格式，请务必校对"
-                        } else {
-                            aiError = err ?: "AI 整理失败"
-                        }
-                    }
+                    vm.aiErrorMessage = null
+                    vm.refineAiText()
                 }) { Text("整理", color = Violet) }
             },
             dismissButton = { TextButton(onClick = { showAiRefineConfirm = false }) { Text("取消") } }
@@ -439,17 +425,11 @@ fun ImageScoreScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showFixConfirm = false
-                    val u = imageUri ?: return@TextButton
-                    aiError = null
-                    vm.reviseWithAi(u, text, fixNote) { result, err ->
-                        if (result != null) {
-                            text = JianpuTextNormalizer.normalize(result)
-                            fixNote = ""
-                            status = "AI 已按你的意见修正，请校对"
-                        } else {
-                            aiError = err ?: "AI 修正失败"
-                        }
-                    }
+                    val u = vm.aiImageUri ?: return@TextButton
+                    val note = fixNote
+                    fixNote = ""
+                    vm.aiErrorMessage = null
+                    vm.reviseImageWithAi(u, note)
                 }) { Text("上传并修正", color = Violet) }
             },
             dismissButton = { TextButton(onClick = { showFixConfirm = false }) { Text("取消") } }

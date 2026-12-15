@@ -250,8 +250,10 @@ object AiScoreClient {
                 imageUrl,
                 cfg.maxTokens
             )
+            if (attempt > 0) onProgress("", "", 0, 0)
             val reply = try {
-                streamResponsesCompat(cfg, payload, if (attempt == 0) onProgress else { _, _, _, _ -> })
+                // 重试也继续回传流式进度，避免网络恢复/自动重试时界面看起来“卡住不动”。
+                streamResponsesCompat(cfg, payload, onProgress)
             } catch (e: AiException) {
                 if (attempt == 0 && isReasoningOverflow(e.message)) continue
                 if (attempt == 0 && isTransient(e.message) && !isTimeout(e.message)) continue
@@ -592,11 +594,9 @@ object AiScoreClient {
             )
             payload.put("stream", true)
             payload.put("stream_options", JSONObject().put("include_usage", true))
+            if (attempt > 0) onProgress("", "", 0, 0)
             val reply = try {
-                streamCallCompat(
-                    cfg, payload,
-                    if (attempt == 0) onProgress else { _, _, _, _ -> }
-                )
+                streamCallCompat(cfg, payload, onProgress)
             } catch (e: AiException) {
                 if (attempt == 0 && isReasoningOverflow(e.message)) continue
                 // 超时不再自动重试：避免用户又等两分钟；交给「取消/重试」。
@@ -627,7 +627,9 @@ object AiScoreClient {
     private fun isTransient(message: String?): Boolean {
         val m = message?.lowercase().orEmpty()
         return "timeout" in m || "超时" in m || "abort" in m || "reset" in m ||
-            "broken pipe" in m || "eof" in m || "closed" in m || "unable to connect" in m
+            "broken pipe" in m || "eof" in m || "closed" in m || "unable to connect" in m ||
+            "end of stream" in m || "unexpected end" in m || "connection" in m ||
+            "socket" in m || "network" in m || "refused" in m || "无法连接" in m
     }
 
     private fun describeEmpty(first: Reply, second: Reply): String {
