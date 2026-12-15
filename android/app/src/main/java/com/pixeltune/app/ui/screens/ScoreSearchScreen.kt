@@ -81,7 +81,33 @@ fun ScoreSearchScreen(
     var actionError by remember { mutableStateOf<String?>(null) }
     var showLibrarySettings by remember { mutableStateOf(false) }
     var visibleCount by remember { mutableStateOf(20) }
+    var sheetOpen by remember { mutableStateOf(false) }
     LaunchedEffect(vm.searchResults) { visibleCount = 20 }
+
+    val previewState = vm.scorePreview
+    val sheetScore = previewState?.score
+    if (sheetOpen && previewState != null && sheetScore != null &&
+        previewState.error == null && !previewState.busy
+    ) {
+        androidx.activity.compose.BackHandler { sheetOpen = false }
+        com.pixeltune.app.ui.components.ScoreSheetScreen(
+            hit = previewState.hit,
+            score = sheetScore,
+            onBack = { sheetOpen = false },
+            onUse = {
+                vm.useScorePreview { err ->
+                    sheetOpen = false
+                    if (err == null) {
+                        vm.closeScorePreview()
+                        onImported()
+                    } else {
+                        actionError = err
+                    }
+                }
+            }
+        )
+        return
+    }
 
     Scaffold(
         containerColor = Ink,
@@ -239,6 +265,7 @@ fun ScoreSearchScreen(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             actionError = null
+                            sheetOpen = false
                             vm.openScorePreview(hit)
                         }
                     ) {
@@ -400,6 +427,7 @@ fun ScoreSearchScreen(
 
         AlertDialog(
             onDismissRequest = {
+                sheetOpen = false
                 vm.closeScorePreview()
             },
             title = {
@@ -448,21 +476,33 @@ fun ScoreSearchScreen(
                                 color = TextSecondary
                             )
                             Spacer(Modifier.height(10.dp))
-                            Button(
-                                onClick = {
-                                    val uri = preview.wavUri ?: return@Button
-                                    if (playing) {
-                                        player.player.pause()
-                                    } else {
-                                        player.load(uri, play = true)
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Surface2, contentColor = Cyan
-                                )
-                            ) {
-                                Text(if (playing) "暂停试听" else "试听片段")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        val uri = preview.wavUri ?: return@Button
+                                        if (playing) {
+                                            player.player.pause()
+                                        } else {
+                                            player.load(uri, play = true)
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Surface2, contentColor = Cyan
+                                    )
+                                ) {
+                                    Text(if (playing) "暂停试听" else "试听片段")
+                                }
+                                Button(
+                                    onClick = { sheetOpen = true },
+                                    enabled = preview.score != null,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Surface2, contentColor = Cyan
+                                    )
+                                ) {
+                                    Text("查看谱子")
+                                }
                             }
                         }
                     }

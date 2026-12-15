@@ -65,7 +65,9 @@ data class ScorePreviewState(
     val trackCount: Int = 0,
     val durationSec: Double = 0.0,
     val midiUri: Uri? = null,
-    val wavUri: Uri? = null
+    val wavUri: Uri? = null,
+    /** 解析后的完整乐谱，用于“查看谱子”页展示。 */
+    val score: com.pixeltune.audio.score.ParsedScore? = null
 )
 
 /** 某个仓库的目录树加载状态。 */
@@ -653,7 +655,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             trackCount = parsed.tracks.size,
             durationSec = trimmed.totalBeats * 60.0 / bpm,
             midiUri = midiUri,
-            wavUri = wavUri
+            wavUri = wavUri,
+            score = parsed
         )
     }
 
