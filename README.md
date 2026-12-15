@@ -2,8 +2,14 @@
 
 把 MIDI / MusicXML / 简谱在手机本地重新编曲、合成为 **8-bit / Chiptune 芯片音乐** 的 Android 应用。
 
-- **输入**：MIDI、MusicXML、简谱文本；可搜索公有领域曲库、同时搜索 GitHub / Gitee 上的公开 MIDI 仓库，或用视觉大模型识别简谱图片
-- **输出**：NES、Game Boy、Arcade、Retro Synth、MSX、C64 SID、PICO-8、PC-98 FM 八种音源，导出 WAV
+## 功能
+
+- **乐谱输入**：MIDI / MusicXML / 简谱文本导入；内置 39 音示例简谱
+- **乐谱搜索**：Mutopia 公有领域曲库 + GitHub / Gitee 公开仓库（同步搜索，支持主题词、翻页、来源与许可证标注；支持试听预览与查看谱面）
+- **AI 识谱（可选）**：上传简谱图片识别为简谱文本，可校对与修正；需要自行配置 OpenAI 兼容接口（云端或局域网 Ollama / LM Studio）
+- **8 种芯片音源**：NES Classic、Game Boy、Arcade、Retro Synth、MSX、C64 SID、PICO-8、PC-98 FM
+- **转换设置**：音源风格、质量档位（清晰 / 均衡 / 密集）、旋律保留、编曲复杂度、速度、生成鼓点、调性吸附
+- **试听与导出**：原曲 / 钢琴参考轨与 8-bit 结果 A/B 对比、波形与进度可视化、导出 WAV、系统分享、转换历史
 - **本地处理**：音频与乐谱默认全程在设备上处理，不上传
 
 ## 免责声明
@@ -13,9 +19,14 @@
 乐谱内容与版权归对应仓库及原作者所有，使用前请自行确认授权。
 
 <p align="center">
-  <img src="dist/screenshot_home.png" width="220">
-  <img src="dist/screenshot_preview.png" width="220">
-  <img src="dist/screenshot_export.png" width="220">
+  <img src="dist/screenshot_home.png" width="200">
+  <img src="dist/screenshot_search.png" width="200">
+  <img src="dist/screenshot_settings.png" width="200">
+</p>
+<p align="center">
+  <img src="dist/screenshot_configure.png" width="200">
+  <img src="dist/screenshot_preview.png" width="200">
+  <img src="dist/screenshot_export.png" width="200">
 </p>
 
 ## 安装
