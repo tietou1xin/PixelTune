@@ -6,6 +6,12 @@
 - **输出**：NES、Game Boy、Arcade、Retro Synth、MSX、C64 SID、PICO-8、PC-98 FM 八种音源，导出 WAV
 - **本地处理**：音频与乐谱默认全程在设备上处理，不上传
 
+<p align="center">
+  <img src="dist/screenshot_home.png" width="220">
+  <img src="dist/screenshot_preview.png" width="220">
+  <img src="dist/screenshot_export.png" width="220">
+</p>
+
 ## 安装
 
 从 [Releases](https://github.com/tietou1xin/PixelTune/releases) 下载 `PixelTune-x.y.z-release.apk`。
