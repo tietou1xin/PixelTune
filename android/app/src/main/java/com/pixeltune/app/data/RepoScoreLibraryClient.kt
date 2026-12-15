@@ -74,7 +74,7 @@ object RepoScoreLibraryClient {
         cacheDir: File? = null,
         forceRefresh: Boolean = false
     ): RepoBrowse {
-        val repo = parseRepo(spec) ?: throw NetworkException("仓库地址无效")
+        val repo = parseRepo(spec) ?: throw NetworkException("地址格式不对，应类似 owner/repo 或 https://github.com/owner/repo")
         val loaded = load(repo, cfg.token, cacheDir, forceRefresh)
         return RepoBrowse(repo, buildTree(repo, loaded.entries, cfg.token), loaded.at)
     }
@@ -188,13 +188,19 @@ object RepoScoreLibraryClient {
         )
     }
 
-    /** 下载 MIDI：优先 CDN/raw，失败时 GitHub 回退到 contents API（base64）。 */
+    /** 下载 MIDI：优先 CDN/raw，失败时 GitHub 回退到 raw.githubusercontent 和 contents API（base64）。 */
     fun download(hit: ScoreHit, cfg: ScoreLibraryConfig): ByteArray {
         val errors = ArrayList<String>()
         runCatching { fetchBytes(hit.midiUrl, cfg.token) }
             .onSuccess { return it }
             .onFailure { errors.add(it.message ?: "直连失败") }
-        if (hit.repoHost == "github" && hit.repo.isNotBlank()) {
+        if (hit.repoHost == "github" && hit.repo.isNotBlank() && hit.repoPath.isNotBlank()) {
+            runCatching {
+                val branch = hit.repoBranch.ifBlank { "main" }
+                val raw = "https://raw.githubusercontent.com/${hit.repo}/$branch/" + encodePath(hit.repoPath)
+                fetchBytes(raw, cfg.token)
+            }.onSuccess { return it }
+                .onFailure { errors.add(it.message ?: "raw 下载失败") }
             runCatching {
                 val api = "https://api.github.com/repos/${hit.repo}/contents/" +
                     encodePath(hit.repoPath) + "?ref=" + hit.repoBranch
@@ -217,38 +223,69 @@ object RepoScoreLibraryClient {
         conn.setRequestProperty("User-Agent", UA)
         try {
             val code = conn.responseCode
-            if (code !in 200..299) throw NetworkException("HTTP $code")
+            if (code !in 200..299) throw NetworkException(httpMessage(code))
             return conn.inputStream.use { it.readBytes() }
         } catch (e: NetworkException) {
             throw e
+        } catch (e: java.net.SocketTimeoutException) {
+            throw NetworkException("网络超时，请检查网络后重试", e)
         } catch (e: IOException) {
-            throw NetworkException(e.message ?: "网络异常", e)
+            throw NetworkException(ioMessage(e), e)
         } finally {
             conn.disconnect()
         }
     }
 
+    private fun ioMessage(e: IOException): String {
+        val m = (e.message ?: "").lowercase()
+        return when {
+            "timed out" in m || "timeout" in m -> "网络超时，请检查网络后重试"
+            e is java.net.UnknownHostException -> "无法连接网络，请检查网络设置"
+            else -> "网络异常，请稍后重试"
+        }
+    }
+
+    private fun httpMessage(code: Int): String = when (code) {
+        401, 404 -> "仓库或文件不存在（私有仓库请填写访问令牌）"
+        403 -> "访问受限或接口限流，请稍后重试，或填写访问令牌"
+        429 -> "请求过于频繁，请稍后重试或填写访问令牌"
+        in 500..599 -> "服务器暂时不可用（HTTP $code），请稍后重试"
+        else -> "请求失败（HTTP $code）"
+    }
+
     internal fun parseRepos(text: String): List<Repo> =
         text.lines().mapNotNull { parseRepo(it) }.distinctBy { "${it.host}/${it.owner}/${it.name}" }
 
+    /**
+     * 解析仓库输入（`owner/repo`、`https://github.com/owner/repo`、`.../tree/<branch>`、`...@branch`）。
+     * 只支持 GitHub / Gitee；其他域名返回 null。
+     */
     internal fun parseRepo(line: String): Repo? {
         var s = line.trim()
         if (s.isEmpty() || s.startsWith("#")) return null
+        val hadScheme = s.startsWith("https://", true) || s.startsWith("http://", true)
         s = s.removePrefix("https://").removePrefix("http://")
+        s = s.removePrefix("www.")
         // Gitee 分享链接常带 ?svcp_stk=... 之类的会话参数，直接丢掉。
         s = s.substringBefore('?').substringBefore('#')
         var branch: String? = null
-        if ('@' in s) {
+        if ('@' in s.substringAfter('/')) {
             branch = s.substringAfterLast('@').takeIf { it.isNotBlank() }
             s = s.substringBeforeLast('@')
         }
-        val host = when {
-            s.startsWith("gitee.com", ignoreCase = true) -> Host.GITEE
-            s.startsWith("github.com", ignoreCase = true) -> Host.GITHUB
-            else -> Host.GITHUB
+        val host: Host
+        when {
+            s.startsWith("github.com/", ignoreCase = true) -> {
+                host = Host.GITHUB
+                s = s.substring("github.com/".length)
+            }
+            s.startsWith("gitee.com/", ignoreCase = true) -> {
+                host = Host.GITEE
+                s = s.substring("gitee.com/".length)
+            }
+            hadScheme || s.substringBefore('/').contains('.') -> return null // 不支持的站点
+            else -> host = Host.GITHUB
         }
-        s = s.removePrefix("github.com/").removePrefix("gitee.com/")
-            .removePrefix("www.github.com/").removePrefix("www.gitee.com/")
         val parts = s.split('/').filter { it.isNotBlank() }
         if (parts.size < 2) return null
         if (parts.size >= 4 && parts[2].equals("tree", true)) {
@@ -258,6 +295,22 @@ object RepoScoreLibraryClient {
         val name = parts[1].removeSuffix(".git")
         if (owner.isBlank() || name.isBlank()) return null
         return Repo(host, owner, name, branch)
+    }
+
+    /** 给设置页用的输入校验：合法返回 null，否则返回友好原因。 */
+    fun validateRepoSpec(line: String): String? {
+        val s = line.trim()
+        if (s.isEmpty()) return "请输入仓库地址"
+        val bare = s.removePrefix("https://").removePrefix("http://").removePrefix("www.")
+        val lower = bare.lowercase()
+        if (!lower.startsWith("github.com/") && !lower.startsWith("gitee.com/") && bare.substringBefore('/').contains('.')) {
+            return "目前只支持 GitHub 和 Gitee 仓库"
+        }
+        val repo = parseRepo(s) ?: return "地址格式不对，应类似 owner/repo 或 https://github.com/owner/repo"
+        if (repo.owner.isBlank() || repo.name.isBlank()) {
+            return "地址格式不对，应类似 owner/repo 或 https://github.com/owner/repo"
+        }
+        return null
     }
 
     private data class Loaded(val entries: List<Entry>, val at: Long)
@@ -297,7 +350,7 @@ object RepoScoreLibraryClient {
             .filter { it.lowercase().endsWith(".mid") || it.lowercase().endsWith(".midi") }
             .distinct()
             .take(MAX_FILES)
-        if (midis.isEmpty()) throw NetworkException("仓库里没有 MIDI 文件")
+        if (midis.isEmpty()) throw NetworkException("这个仓库里没有找到 MIDI 文件（.mid / .midi）")
         val meta = runCatching { loadCatalog(repo, branch, paths, token) }.getOrDefault(emptyMap())
         val entries = midis.map { path ->
             val key = normalize(path)
@@ -372,7 +425,7 @@ object RepoScoreLibraryClient {
         for (branch in branches.distinct()) {
             try {
                 val paths = when (repo.host) {
-                    Host.GITHUB -> githubFiles(repo, branch)
+                    Host.GITHUB -> githubFiles(repo, branch, token)
                     Host.GITEE -> giteeFiles(repo, branch, token)
                 }
                 if (paths.isNotEmpty()) return branch to paths
@@ -380,25 +433,28 @@ object RepoScoreLibraryClient {
                 lastError = e
             }
         }
-        throw NetworkException(lastError?.message ?: "无法读取仓库文件列表")
+        throw NetworkException(lastError?.message ?: "无法读取仓库文件列表，请稍后重试")
     }
 
-    private fun githubFiles(repo: Repo, branch: String): List<String> {
+    private fun githubFiles(repo: Repo, branch: String, token: String): List<String> {
         // jsDelivr 的扁平文件列表：国内通常比 api.github.com 更稳定。
-        val url = "https://data.jsdelivr.com/v1/packages/gh/${repo.owner}/${repo.name}@$branch?structure=flat"
-        val text = getText(url, token = "")
-        val arr = runCatching { JSONObject(text).optJSONArray("files") }.getOrNull()
-        if (arr != null && arr.length() > 0) {
-            val out = ArrayList<String>(arr.length())
-            for (i in 0 until arr.length()) {
-                val name = arr.optJSONObject(i)?.optString("name").orEmpty().trimStart('/')
-                if (name.isNotBlank()) out.add(name)
+        // 但超过 50MB 的仓库 jsDelivr 会返回 403，因此任何异常都继续回退到 GitHub API tree。
+        runCatching {
+            val url = "https://data.jsdelivr.com/v1/packages/gh/${repo.owner}/${repo.name}@$branch?structure=flat"
+            val text = getText(url, token = "")
+            val arr = JSONObject(text).optJSONArray("files") ?: return@runCatching
+            if (arr.length() > 0) {
+                val out = ArrayList<String>(arr.length())
+                for (i in 0 until arr.length()) {
+                    val name = arr.optJSONObject(i)?.optString("name").orEmpty().trimStart('/')
+                    if (name.isNotBlank()) out.add(name)
+                }
+                if (out.isNotEmpty()) return out
             }
-            if (out.isNotEmpty()) return out
         }
-        // 回退：GitHub API tree
+        // 回退：GitHub API tree（填了访问令牌时限额更高）
         val api = "https://api.github.com/repos/${repo.owner}/${repo.name}/git/trees/$branch?recursive=1"
-        val root = JSONObject(getText(api, token = ""))
+        val root = JSONObject(getText(api, token = token))
         val tree = root.optJSONArray("tree") ?: return emptyList()
         val out = ArrayList<String>(tree.length())
         for (i in 0 until tree.length()) {
@@ -532,12 +588,14 @@ object RepoScoreLibraryClient {
         }
         try {
             val code = conn.responseCode
-            if (code !in 200..299) throw NetworkException("HTTP $code")
+            if (code !in 200..299) throw NetworkException(httpMessage(code))
             return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } catch (e: NetworkException) {
             throw e
+        } catch (e: java.net.SocketTimeoutException) {
+            throw NetworkException("网络超时，请检查网络后重试", e)
         } catch (e: IOException) {
-            throw NetworkException(e.message ?: "网络异常", e)
+            throw NetworkException(ioMessage(e), e)
         } finally {
             conn.disconnect()
         }

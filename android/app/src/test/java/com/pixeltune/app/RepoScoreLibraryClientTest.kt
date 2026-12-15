@@ -25,6 +25,50 @@ class RepoScoreLibraryClientTest {
 
         val d = RepoScoreLibraryClient.parseRepo("github.com/foo/bar@release")
         assertEquals("release", d?.branch)
+
+        // 不支持的站点不应被误当成 GitHub
+        assertEquals(null, RepoScoreLibraryClient.parseRepo("https://gitlab.com/foo/bar"))
+        assertEquals(null, RepoScoreLibraryClient.parseRepo("https://example.com/foo/bar"))
+        assertEquals(null, RepoScoreLibraryClient.parseRepo("not a repo"))
+    }
+
+    @Test
+    fun `validates repo spec with friendly reason`() {
+        assertEquals(null, RepoScoreLibraryClient.validateRepoSpec("owner/repo"))
+        assertEquals(null, RepoScoreLibraryClient.validateRepoSpec("https://github.com/owner/repo"))
+        assertTrue(RepoScoreLibraryClient.validateRepoSpec("").isNullOrBlank().not())
+        assertTrue(RepoScoreLibraryClient.validateRepoSpec("https://gitlab.com/a/b")!!.contains("GitHub"))
+        assertTrue(RepoScoreLibraryClient.validateRepoSpec("foo")!!.contains("格式"))
+    }
+
+    @Test
+    fun `default presets are MIT repos`() {
+        val presets = com.pixeltune.app.data.ScoreLibraryConfig.PRESET_REPOS
+        assertTrue(presets.isNotEmpty())
+        presets.forEach { spec ->
+            assertEquals("MIT", com.pixeltune.app.data.ScoreLibraryConfig.PRESET_LICENSE[spec])
+            assertTrue(RepoScoreLibraryClient.parseRepo(spec) != null)
+        }
+    }
+
+    @Test
+    fun `github search parses MIT candidates and filters libraries`() {
+        val body = """
+            {"items":[
+              {"full_name":"a/midi-songs","description":"A collection of MIDI files","license":{"spdx_id":"MIT"},
+               "stargazers_count":50,"size":1000,"default_branch":"main","archived":false},
+              {"full_name":"b/midi-parser","description":"A MIDI parser library","license":{"spdx_id":"MIT"},
+               "stargazers_count":500,"size":100,"default_branch":"main","archived":false},
+              {"full_name":"c/other","description":"MIT? no","license":{"spdx_id":"Apache-2.0"},
+               "stargazers_count":999,"size":100,"default_branch":"main","archived":false},
+              {"full_name":"d/archived","description":"midi songs dataset","license":{"spdx_id":"MIT"},
+               "stargazers_count":100,"size":100,"default_branch":"main","archived":true}
+            ]}
+        """.trimIndent()
+        val items = com.pixeltune.app.data.GitHubRepoSearchClient.parseItems(body)
+        assertEquals(listOf("a/midi-songs", "b/midi-parser"), items.map { it.fullName })
+        assertEquals(false, com.pixeltune.app.data.GitHubRepoSearchClient.looksLikeLibrary(items[0]))
+        assertEquals(true, com.pixeltune.app.data.GitHubRepoSearchClient.looksLikeLibrary(items[1]))
     }
 
     @Test

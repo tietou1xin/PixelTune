@@ -1,1 +1,1 @@
-3175b7249c5c185673ca4ec650f006565558df2f568f0c5e64849a75021be349  PixelTune-1.6.7-release.apk
+9fd7aaab108ca3e78f44abe71649927e77fdd9046cbee43aa14e4e5e2d13dbf7  PixelTune-1.6.8-release.apk

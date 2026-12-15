@@ -206,12 +206,7 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-            SectionHeader("选择音源风格")
-            Spacer(Modifier.height(8.dp))
-            StyleDropdown(vm)
-
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
             SectionHeader("最近的转换") {
                 TextButton(onClick = onOpenHistory) {
                     Text("全部", color = Cyan)
@@ -279,51 +274,6 @@ fun HomeScreen(
                 )
             }
         }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun StyleDropdown(vm: MainViewModel) {
-    var expanded by remember { mutableStateOf(false) }
-    val current = vm.params.style
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = !expanded }
-    ) {
-        OutlinedTextField(
-            value = current.label,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("音源风格") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .menuAnchor()
-        )
-        ExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
-        ) {
-            ChipStyle.entries.forEach { style ->
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(style.label, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                style.description,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
-                            )
-                        }
-                    },
-                    onClick = {
-                        vm.setStyle(style)
-                        expanded = false
-                    }
-                )
-            }
         }
     }
 }

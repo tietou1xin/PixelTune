@@ -2,9 +2,14 @@
 
 把 MIDI / MusicXML / 简谱在手机本地重新编曲、合成为 **8-bit / Chiptune 芯片音乐** 的 Android 应用。
 
-- **输入**：MIDI、MusicXML、简谱文本；可从公有领域曲库搜索，或用视觉大模型识别简谱图片
+- **输入**：MIDI、MusicXML、简谱文本；可搜索公有领域曲库、从 GitHub 一键搜索 MIT 乐谱仓库，或用视觉大模型识别简谱图片
 - **输出**：NES、Game Boy、Arcade、Retro Synth、MSX、C64 SID、PICO-8、PC-98 FM 八种音源，导出 WAV
 - **本地处理**：音频与乐谱默认全程在设备上处理，不上传
+
+## 免责声明
+
+本项目**仅供学习交流**，不提供、不托管、不分发任何 MIDI / 音频 / 乐谱文件；安装包只包含“乐谱转 8-bit”的转换能力。
+应用默认只预设 MIT 许可证的乐谱仓库，乐谱内容与版权归对应仓库及原作者所有；用户自行添加的仓库需自行确认合规性。
 
 <p align="center">
   <img src="dist/screenshot_home.png" width="220">
@@ -16,12 +21,12 @@
 
 从 [Releases](https://github.com/tietou1xin/PixelTune/releases) 下载 `PixelTune-x.y.z-release.apk`。
 
-需要 Android 8.0+（`minSdk 26`，`targetSdk 35`）。安装包目前使用 debug 签名，仅供测试，不是上架签名。
+需要 Android 8.0+（`minSdk 26`，`targetSdk 35`）。安装包使用生产 keystore 签名。
 
 ## 使用
 
 1. 首页「从乐谱创建 8-bit」，导入 MIDI / MusicXML / 简谱，或使用内置示例
-2. 选择音源风格与质量档位，开始转换（通知栏显示真实进度，可取消）
+2. 在转换设置页选择音源风格、质量档位等参数，开始转换（通知栏显示真实进度，可取消）
 3. 试听页 A/B 对比原曲与 8-bit 结果
 4. 导出 WAV 到任意目录，或直接系统分享
 

@@ -24,6 +24,8 @@ import com.pixeltune.audio.model.EngineParams
 import com.pixeltune.audio.model.QualityPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -75,6 +77,15 @@ data class RepoTreeState(
     val busy: Boolean = true,
     val browse: com.pixeltune.app.data.RepoScoreLibraryClient.RepoBrowse? = null,
     val error: String? = null
+)
+
+/** 一键搜索 GitHub 后、已校验含 MIDI 的仓库结果。 */
+data class RepoSearchItem(
+    val fullName: String,
+    val description: String,
+    val stars: Int,
+    val license: String,
+    val midiCount: Int
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -393,6 +404,87 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 onFailure = { RepoTreeState(busy = false, error = it.message ?: "读取仓库失败") }
             ))
         }
+    }
+
+    /** 设置页：校验一个仓库能否读取（成功时缓存目录树并返回 MIDI 数量）。 */
+    fun checkRepo(spec: String, token: String, onResult: (Int?, String?) -> Unit) {
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    val app = getApplication<Application>()
+                    val cfg = libraryConfig.copy(enabled = true, repos = spec, token = token)
+                    com.pixeltune.app.data.RepoScoreLibraryClient.browse(
+                        spec, cfg, cacheDir = File(app.filesDir, "repo_index")
+                    )
+                }
+            }
+            r.onSuccess { b ->
+                repoTrees = repoTrees + (spec to RepoTreeState(busy = false, browse = b))
+                onResult(b.root.midiCount, null)
+            }.onFailure { onResult(null, it.message ?: "读取仓库失败") }
+        }
+    }
+
+    var repoSearchBusy by mutableStateOf(false)
+        private set
+    var repoSearchError by mutableStateOf<String?>(null)
+        private set
+    var repoSearchResults by mutableStateOf<List<RepoSearchItem>>(emptyList())
+        private set
+
+    /** 一键从 GitHub 搜索 MIT 许可证的乐谱仓库，并逐个校验确实能读到 MIDI。 */
+    fun searchGitHubRepos(token: String) {
+        if (repoSearchBusy) return
+        repoSearchBusy = true
+        repoSearchError = null
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val cacheDir = File(app.filesDir, "repo_index")
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    kotlinx.coroutines.coroutineScope {
+                        val candidates = com.pixeltune.app.data.GitHubRepoSearchClient.search(token)
+                        val verified = ArrayList<Pair<com.pixeltune.app.data.GitHubRepoSearchClient.Candidate, com.pixeltune.app.data.RepoScoreLibraryClient.RepoBrowse>>()
+                        for (chunk in candidates.chunked(4)) {
+                            val done = chunk.map { c ->
+                                async(Dispatchers.IO) {
+                                    val cfg = libraryConfig.copy(enabled = true, repos = c.fullName, token = token)
+                                    val browse = runCatching {
+                                        com.pixeltune.app.data.RepoScoreLibraryClient.browse(
+                                            c.fullName, cfg, cacheDir = cacheDir
+                                        )
+                                    }.getOrNull()
+                                    if (browse != null && browse.root.midiCount > 0) c to browse else null
+                                }
+                            }.awaitAll()
+                            done.filterNotNull().forEach { verified.add(it) }
+                            if (verified.size >= 8) break
+                        }
+                        verified
+                    }
+                }
+            }
+            repoSearchBusy = false
+            r.onSuccess { list ->
+                repoTrees = repoTrees + list.associate { (c, b) ->
+                    c.fullName to RepoTreeState(busy = false, browse = b)
+                }
+                repoSearchResults = list.map { (c, b) ->
+                    RepoSearchItem(c.fullName, c.description, c.stars, c.license, b.root.midiCount)
+                }
+                repoSearchError = if (list.isEmpty()) {
+                    "没有找到可直接使用的 MIT 乐谱仓库，可以手动输入仓库地址或稍后再试"
+                } else null
+            }.onFailure { e ->
+                repoSearchResults = emptyList()
+                repoSearchError = e.message ?: "搜索失败"
+            }
+        }
+    }
+
+    fun clearRepoSearch() {
+        repoSearchResults = emptyList()
+        repoSearchError = null
     }
 
     /** 用视觉大模型识别图片简谱；结果交回调写入校对编辑器。 */

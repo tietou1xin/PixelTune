@@ -79,12 +79,14 @@ data class ScoreLibraryConfig(
     val midiBaseUrl: String = ""
 ) {
     companion object {
+        // 默认预设只放已确认 MIT 许可证、且有散装 MIDI 的仓库。
         val PRESET_REPOS = listOf(
-            "Defiance99/midi-catalog",
-            "tactilegalactic/public-domain-midi",
-            "sudara/bach",
-            "https://gitee.com/Rsslosc/simple-staff"
+            "music-x-lab/POP909-Dataset",
+            "lexcast/orchestra",
+            "willaccc/classicalMusic",
+            "CharlieSL1/Jazz_With_Li"
         )
+        val PRESET_LICENSE: Map<String, String> = PRESET_REPOS.associateWith { "MIT" }
         val DEFAULT_REPOS: String = PRESET_REPOS.joinToString("\n")
     }
 }

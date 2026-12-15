@@ -328,79 +328,9 @@ fun ScoreSearchScreen(
     }
 
     if (showLibrarySettings) {
-        var enabled by remember { mutableStateOf(vm.libraryConfig.enabled) }
-        var repos by remember { mutableStateOf(vm.libraryConfig.repos) }
-        var token by remember { mutableStateOf(vm.libraryConfig.token) }
-        var err by remember { mutableStateOf<String?>(null) }
-        AlertDialog(
-            onDismissRequest = { showLibrarySettings = false },
-            title = { Text("GitHub / Gitee 乐谱库") },
-            text = {
-                Column {
-                    Text(
-                        "直接填仓库地址，每行一个，例如 `Defiance99/midi-catalog` 或 " +
-                            "`https://gitee.com/owner/repo`。会扫描仓库里的 MIDI 文件，并读取 " +
-                            "catalog.json（如果有）。只用于公有领域 / CC0 曲谱。",
-                        style = MaterialTheme.typography.bodySmall, color = TextSecondary
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = enabled, onCheckedChange = { enabled = it })
-                        Text("启用这个来源", style = MaterialTheme.typography.bodySmall)
-                    }
-                    Text(
-                        "推荐仓库（点击添加）：",
-                        style = MaterialTheme.typography.labelSmall, color = TextSecondary
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    androidx.compose.foundation.layout.FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        ScoreLibraryConfig.PRESET_REPOS.forEach { preset ->
-                            TextButton(
-                                onClick = {
-                                    if (!repos.contains(preset)) {
-                                        repos = (repos.trimEnd() + "\n" + preset).trim()
-                                    }
-                                }
-                            ) { Text(preset, style = MaterialTheme.typography.labelSmall, color = Cyan) }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = repos, onValueChange = { repos = it },
-                        label = { Text("仓库（每行一个）") },
-                        modifier = Modifier.fillMaxWidth().height(150.dp),
-                        textStyle = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = token, onValueChange = { token = it },
-                        label = { Text("访问令牌（公开仓库可留空）") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        textStyle = MaterialTheme.typography.bodySmall
-                    )
-                    err?.let {
-                        Spacer(Modifier.height(6.dp))
-                        Text(it, color = Violet, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (enabled && repos.isBlank()) {
-                        err = "启用时至少填一个仓库"
-                    } else {
-                        vm.saveLibraryConfig(ScoreLibraryConfig(enabled, repos, token))
-                        showLibrarySettings = false
-                    }
-                }) { Text("保存", color = Cyan) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLibrarySettings = false }) { Text("取消") }
-            }
-        )
+        com.pixeltune.app.ui.components.LibrarySettingsDialog(vm) {
+            showLibrarySettings = false
+        }
     }
 
     vm.scorePreview?.let { preview ->
