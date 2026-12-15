@@ -7,52 +7,42 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * 一键从 GitHub 搜索可用的乐谱仓库。
- *
- * 不限制许可证（搜索使用公开 GitHub 仓库属于用户自行选择来源）；只跳过归档、体积过大的仓库，
- * 候选仓库里的 .mid 实际数量由添加时校验。
+ * 从 GitHub 搜索公开乐谱仓库（不限制许可证，由用户自行判断）。
+ * 支持主题词与分页；仓库里是否真的有 .mid 在“添加”时校验。
  */
 object GitHubRepoSearchClient {
 
-    private const val UA = "PixelTune/1.6"
+    private const val UA = "PixelTune/1.7"
 
     data class Candidate(
         val fullName: String,
         val description: String,
         val stars: Int,
         val license: String,
-        val sizeKb: Int,
-        val defaultBranch: String
+        val sizeKb: Int = 0,
+        val defaultBranch: String = "main",
+        val source: String = "GitHub"
     )
+
+    data class Page(val items: List<Candidate>, val hasMore: Boolean)
 
     class NetworkException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-    fun search(token: String = "", limit: Int = 24): List<Candidate> {
-        val queries = listOf(
-            "midi in:name,description stars:>1",
-            "midi in:name,description,readme stars:>20",
-            "musicxml in:name,description"
-        )
-        val found = LinkedHashMap<String, Candidate>()
-        var errors = 0
-        var lastError: String? = null
-        for (q in queries) {
-            val url = "https://api.github.com/search/repositories?q=" +
-                URLEncoder.encode(q, "UTF-8") + "&sort=stars&order=desc&per_page=30"
-            try {
-                val text = getText(url, token)
-                for (c in parseItems(text)) found.putIfAbsent(c.fullName.lowercase(), c)
-            } catch (e: Exception) {
-                errors++
-                lastError = e.message ?: "搜索失败"
-                if (lastError.contains("限流") || lastError.contains("频繁") || lastError.contains("受限")) break
-            }
-        }
-        if (found.isEmpty() && errors > 0) throw NetworkException(lastError ?: "搜索失败")
-        return found.values
-            .filter { isRelevant(it) }
-            .sortedWith(compareByDescending<Candidate> { it.stars }.thenBy { it.sizeKb })
-            .take(limit)
+    fun search(
+        token: String = "",
+        query: String = "midi",
+        page: Int = 1,
+        perPage: Int = 20
+    ): Page {
+        val q = "$query in:name,description".trim()
+        val url = "https://api.github.com/search/repositories?q=" +
+            URLEncoder.encode(q, "UTF-8") +
+            "&sort=stars&order=desc&per_page=$perPage&page=${page.coerceAtLeast(1)}"
+        val text = getText(url, token)
+        val arr = JSONObject(text).optJSONArray("items") ?: return Page(emptyList(), false)
+        val parsed = parseItems(text)
+        val items = parsed.filter { !isAwesomeList(it) && !looksLikeLibrary(it) }
+        return Page(items, arr.length() >= perPage)
     }
 
     internal fun parseItems(text: String): List<Candidate> {
@@ -74,39 +64,36 @@ object GitHubRepoSearchClient {
                     stars = o.optInt("stargazers_count"),
                     license = lic,
                     sizeKb = size,
-                    defaultBranch = o.optString("default_branch").ifBlank { "main" }
+                    defaultBranch = o.optString("default_branch").ifBlank { "main" },
+                    source = "GitHub"
                 )
             )
         }
         return out
     }
 
-    /** 过滤掉 MIDI 解析器/播放器这类工具仓库和 awesome 列表，留下更像乐谱/数据集的仓库。 */
-    internal fun isRelevant(c: Candidate): Boolean {
+    private fun isAwesomeList(c: Candidate): Boolean {
         val t = (c.fullName + " " + c.description).lowercase()
-        if ("awesome" in t || "public-apis" in t || "list of " in t) return false
-        val hasMusic = "midi" in t || "musicxml" in t || "piano" in t || "sheet music" in t || "乐谱" in t
-        if (!hasMusic) return false
-        return !looksLikeLibrary(c)
+        return "awesome" in t || "public-apis" in t || "list of " in t
     }
 
+    /** 过滤掉 MIDI 解析器/播放器这类工具仓库，留下更像乐谱/数据集的仓库。 */
     internal fun looksLikeLibrary(c: Candidate): Boolean {
         val t = (c.fullName + " " + c.description).lowercase()
-        val libWords = listOf(
-            "library", "parser", "writer", "player", "editor", "visualizer", "tokenizer",
-            "toolkit", "converter", "downloader", "extension", "plugin", "framework",
-            "sdk", "synthesizer", "synth", "sequencer", "midi.js", "web audio", "api",
-            "transcri", "download", "controller", "server", "mcp", "skill", "binding",
-            "wrapper", "generator", "animator", "component", "recognition", "to-midi",
-            "to midi", "midi-to", "midi to"
+        val hardTool = listOf(
+            "downloader", "parser", "writer", "player", "editor", "visualizer", "library",
+            "sdk", "framework", "binding", "wrapper", "extension", "plugin", "converter",
+            "server", "mcp", "skill", "sequencer", "synthesizer", "synth", "transcri",
+            "generat", "controller", "tokenizer", "toolkit", "midi.js", "web audio",
+            "command line", "tool", "cli", "program", "online", "web app"
         )
+        if (hardTool.any { it in t }) return true
+        val softTool = listOf("api", "to-midi", "to midi", "midi-to", "midi to")
         val dataWords = listOf(
             "dataset", "song", "collection", "files", "corpus", "sheet", "score",
-            "midi file", "pieces", "musicxml", "chords", "dataset"
+            "midi file", "pieces", "musicxml", "chords"
         )
-        val lib = libWords.any { it in t }
-        val data = dataWords.any { it in t }
-        return lib && !data
+        return softTool.any { it in t } && !dataWords.any { it in t }
     }
 
     private fun getText(url: String, token: String): String {

@@ -108,6 +108,12 @@ fun ScoreSearchScreen(
         )
         return
     }
+    if (showLibrarySettings) {
+        com.pixeltune.app.ui.components.LibrarySettingsScreen(vm) {
+            showLibrarySettings = false
+        }
+        return
+    }
 
     Scaffold(
         containerColor = Ink,
@@ -327,11 +333,6 @@ fun ScoreSearchScreen(
         }
     }
 
-    if (showLibrarySettings) {
-        com.pixeltune.app.ui.components.LibrarySettingsDialog(vm) {
-            showLibrarySettings = false
-        }
-    }
 
     vm.scorePreview?.let { preview ->
         val context = LocalContext.current

@@ -85,7 +85,7 @@ data class RepoSearchItem(
     val description: String,
     val stars: Int,
     val license: String,
-    val midiCount: Int
+    val source: String
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -431,53 +431,67 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var repoSearchResults by mutableStateOf<List<RepoSearchItem>>(emptyList())
         private set
+    var repoSearchPage by mutableStateOf(1)
+        private set
+    var repoSearchHasMore by mutableStateOf(false)
+        private set
+    var repoSearchQuery by mutableStateOf("midi")
+        private set
 
-    /** 一键从 GitHub 搜索乐谱仓库（不限制许可证），并逐个校验确实能读到 MIDI。 */
-    fun searchGitHubRepos(token: String) {
+    /** 同时搜索 GitHub 和 Gitee 的公开仓库（不限制许可证），支持主题词与分页。 */
+    fun searchRepos(query: String, page: Int, token: String) {
         if (repoSearchBusy) return
+        val q = query.trim()
+        if (q.isEmpty()) {
+            repoSearchError = "请输入搜索主题词"
+            return
+        }
         repoSearchBusy = true
         repoSearchError = null
+        val targetPage = page.coerceAtLeast(1)
         viewModelScope.launch {
-            val app = getApplication<Application>()
-            val cacheDir = File(app.filesDir, "repo_index")
             val r = withContext(Dispatchers.IO) {
-                runCatching {
-                    kotlinx.coroutines.coroutineScope {
-                        val candidates = com.pixeltune.app.data.GitHubRepoSearchClient.search(token)
-                        val verified = ArrayList<Pair<com.pixeltune.app.data.GitHubRepoSearchClient.Candidate, com.pixeltune.app.data.RepoScoreLibraryClient.RepoBrowse>>()
-                        for (chunk in candidates.chunked(4)) {
-                            val done = chunk.map { c ->
-                                async(Dispatchers.IO) {
-                                    val cfg = libraryConfig.copy(enabled = true, repos = c.fullName, token = token)
-                                    val browse = runCatching {
-                                        com.pixeltune.app.data.RepoScoreLibraryClient.browse(
-                                            c.fullName, cfg, cacheDir = cacheDir
-                                        )
-                                    }.getOrNull()
-                                    if (browse != null && browse.root.midiCount > 0) c to browse else null
-                                }
-                            }.awaitAll()
-                            done.filterNotNull().forEach { verified.add(it) }
-                            if (verified.size >= 8) break
-                        }
-                        verified
+                kotlinx.coroutines.coroutineScope {
+                    val gh = async {
+                        runCatching { com.pixeltune.app.data.GitHubRepoSearchClient.search(token, q, targetPage) }
                     }
+                    val gitee = async {
+                        runCatching { com.pixeltune.app.data.GiteeRepoSearchClient.search(q, targetPage) }
+                    }
+                    val ghR = gh.await()
+                    val giteeR = gitee.await()
+                    val items = (ghR.getOrNull()?.items.orEmpty() + giteeR.getOrNull()?.items.orEmpty())
+                        .distinctBy { it.source + "/" + it.fullName.lowercase() }
+                        .map { c ->
+                            RepoSearchItem(
+                                fullName = c.fullName,
+                                description = c.description,
+                                stars = c.stars,
+                                license = c.license,
+                                source = c.source
+                            )
+                        }
+                    val warnings = ArrayList<String>()
+                    ghR.exceptionOrNull()?.let { warnings.add("GitHub：${it.message ?: "搜索失败"}") }
+                    giteeR.exceptionOrNull()?.let { warnings.add("Gitee：${it.message ?: "搜索失败"}") }
+                    Triple(
+                        items,
+                        ghR.getOrNull()?.hasMore == true || giteeR.getOrNull()?.hasMore == true,
+                        warnings
+                    )
                 }
             }
             repoSearchBusy = false
-            r.onSuccess { list ->
-                repoTrees = repoTrees + list.associate { (c, b) ->
-                    c.fullName to RepoTreeState(busy = false, browse = b)
-                }
-                repoSearchResults = list.map { (c, b) ->
-                    RepoSearchItem(c.fullName, c.description, c.stars, c.license, b.root.midiCount)
-                }
-                repoSearchError = if (list.isEmpty()) {
-                    "没有找到可直接使用的 MIT 乐谱仓库，可以手动输入仓库地址或稍后再试"
-                } else null
-            }.onFailure { e ->
-                repoSearchResults = emptyList()
-                repoSearchError = e.message ?: "搜索失败"
+            val (items, hasMore, warnings) = r
+            repoSearchQuery = q
+            repoSearchPage = targetPage
+            repoSearchHasMore = hasMore
+            repoSearchResults = items
+            repoSearchError = when {
+                items.isEmpty() && warnings.isNotEmpty() -> warnings.joinToString("\n")
+                items.isEmpty() -> "没有搜索到相关仓库，换个关键词试试"
+                warnings.isNotEmpty() -> warnings.joinToString("\n")
+                else -> null
             }
         }
     }
@@ -485,6 +499,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun clearRepoSearch() {
         repoSearchResults = emptyList()
         repoSearchError = null
+        repoSearchPage = 1
+        repoSearchHasMore = false
     }
 
     /** 用视觉大模型识别图片简谱；结果交回调写入校对编辑器。 */

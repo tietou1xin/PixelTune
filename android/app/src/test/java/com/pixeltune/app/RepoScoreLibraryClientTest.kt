@@ -42,13 +42,36 @@ class RepoScoreLibraryClientTest {
     }
 
     @Test
-    fun `default presets are MIT repos`() {
+    fun `default presets have license labels`() {
         val presets = com.pixeltune.app.data.ScoreLibraryConfig.PRESET_REPOS
-        assertTrue(presets.isNotEmpty())
+        assertTrue(presets.size >= 4)
         presets.forEach { spec ->
-            assertEquals("MIT", com.pixeltune.app.data.ScoreLibraryConfig.PRESET_LICENSE[spec])
-            assertTrue(RepoScoreLibraryClient.parseRepo(spec) != null)
+            assertTrue("缺少许可证标签: $spec", !com.pixeltune.app.data.ScoreLibraryConfig.PRESET_LICENSE[spec].isNullOrBlank())
+            assertTrue("无法解析: $spec", RepoScoreLibraryClient.parseRepo(spec) != null)
         }
+        // 最早的 4 个仓库也要在预设里（含 Gitee）
+        assertTrue(presets.contains("Defiance99/midi-catalog"))
+        assertTrue(presets.contains("https://gitee.com/Rsslosc/simple-staff"))
+    }
+
+    @Test
+    fun `gitee search parses fields and owner repo`() {
+        val body = """
+            {"hits":{"hits":[
+              {"fields":{"url":["https://gitee.com/owner/repo"],"description":["a midi collection"],
+                "license":["MIT"],"count.star":[12],"title":["X/owner"]}},
+              {"fields":{"url":["https://gitee.com/other/musicxml-dataset"],"description":["no license info"],
+                "count.star":[3]}}
+            ]}}
+        """.trimIndent()
+        val items = com.pixeltune.app.data.GiteeRepoSearchClient.parseHits(body)
+        assertEquals(2, items.size)
+        assertEquals("owner/repo", items[0].fullName)
+        assertEquals("MIT", items[0].license)
+        assertEquals(12, items[0].stars)
+        assertEquals("Gitee", items[0].source)
+        assertEquals("未声明", items[1].license)
+        assertEquals("other/musicxml-dataset", items[1].fullName)
     }
 
     @Test
