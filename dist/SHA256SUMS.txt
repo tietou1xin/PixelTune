@@ -1,1 +1,1 @@
-f5ba2904f6a77812fa8a60aea162dbab5df60b6db057b2e2359b7f406c3389bd  PixelTune-1.6.11-release.apk
+ed2e0bdc01ec8344231e471d823cea0aa68fdc8a25518a73dbe70e25e8269ab6  PixelTune-1.6.12-release.apk

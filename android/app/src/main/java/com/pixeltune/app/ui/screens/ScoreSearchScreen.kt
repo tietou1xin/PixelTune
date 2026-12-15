@@ -229,22 +229,6 @@ fun ScoreSearchScreen(
                 modifier = Modifier.weight(1f).navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (vm.libraryConfig.enabled && repoSpecs.isNotEmpty()) {
-                    item {
-                        Column {
-                            Text(
-                                "已添加的仓库（点开展示目录）",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextSecondary
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            repoSpecs.forEach { spec ->
-                                RepoDirectoryCard(vm, spec)
-                                Spacer(Modifier.height(8.dp))
-                            }
-                        }
-                    }
-                }
                 if (vm.searchResults.isNotEmpty() && !vm.searching) {
                     item {
                         Text(
@@ -325,6 +309,22 @@ fun ScoreSearchScreen(
                                 "加载更多（还剩 ${vm.searchResults.size - visibleCount} 条）",
                                 fontSize = 13.sp
                             )
+                        }
+                    }
+                }
+                if (vm.libraryConfig.enabled && repoSpecs.isNotEmpty()) {
+                    item {
+                        Column {
+                            Text(
+                                "已添加的仓库（点开展示目录）",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextSecondary
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            repoSpecs.forEach { spec ->
+                                RepoDirectoryCard(vm, spec)
+                                Spacer(Modifier.height(8.dp))
+                            }
                         }
                     }
                 }
