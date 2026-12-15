@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -104,6 +105,7 @@ fun HomeScreen(
                 .widthIn(max = ContentMaxWidth)
                 .fillMaxHeight()
                 .padding(horizontal = 20.dp)
+                .statusBarsPadding()
                 .padding(top = 24.dp, bottom = 16.dp)
                 .navigationBarsPadding()
         ) {
