@@ -19,5 +19,7 @@ data class ConversionEntity(
     val keyLabel: String = "",
     val melodyConfidence: Double = 0.0,
     val diagnosticsJson: String = "{}",
-    val warnings: String = ""
+    val warnings: String = "",
+    /** 转换使用的乐谱副本路径（MIDI / MusicXML / 简谱文本），用于在结果里回看乐谱与识别误差。 */
+    val scorePath: String? = null
 )

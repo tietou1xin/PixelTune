@@ -22,8 +22,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
@@ -62,6 +64,7 @@ import com.pixeltune.app.audio.AudioPlayer
 import com.pixeltune.app.data.db.ConversionEntity
 import com.pixeltune.app.export.Exporter
 import com.pixeltune.app.ui.components.PixelBadge
+import com.pixeltune.app.ui.components.SavedScoreScreen
 import com.pixeltune.app.ui.components.StatChip
 import com.pixeltune.app.ui.components.SurfaceCard
 import com.pixeltune.app.ui.components.WaveformBars
@@ -95,6 +98,7 @@ fun PreviewScreen(
     val player = remember { AudioPlayer(context) }
     var playing by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
+    var showSavedScore by remember { mutableStateOf(false) }
 
     LaunchedEffect(conversionId) {
         entity = vm.entity(conversionId)
@@ -140,6 +144,10 @@ fun PreviewScreen(
     }
 
     val e = entity
+    if (showSavedScore && e != null) {
+        SavedScoreScreen(e) { showSavedScore = false }
+        return
+    }
     val canPlayOriginal = e?.let { originalPlaybackUri(context, it) } != null
     val totalMs = when (source) {
         PlaybackSource.CHIPTUNE -> if (player.durationMs > 0) player.durationMs
@@ -223,6 +231,33 @@ fun PreviewScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 e?.let { PixelBadge(styleLabel(it.style), Violet) }
                 if (e?.status == "COMPLETED") PixelBadge("WAV 就绪", Cyan)
+            }
+
+            if (e != null && !e.scorePath.isNullOrBlank()) {
+                Spacer(Modifier.height(10.dp))
+                SurfaceCard(Modifier.fillMaxWidth(), onClick = { showSavedScore = true }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.MusicNote, null, tint = Cyan, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (isScoreRecord(e)) "查看本次转换的乐谱" else "查看乐谱",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                "对照原图检查识谱误差 / 查看转换使用的谱面（已保存在转换结果中）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            null,
+                            tint = TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(16.dp))

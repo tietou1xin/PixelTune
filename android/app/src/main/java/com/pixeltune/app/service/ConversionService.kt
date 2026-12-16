@@ -127,7 +127,8 @@ class ConversionService : Service() {
                 bpm = result.diagnostics.bpm,
                 key = result.diagnostics.keyLabel,
                 conf = result.diagnostics.melodyConfidence,
-                duration = result.diagnostics.durationSec
+                duration = result.diagnostics.durationSec,
+                scorePath = null
             )
             ConversionBus.set(ConversionState.Completed(id, title, outFile.absolutePath))
         } catch (e: ConversionCancelledException) {
@@ -177,6 +178,15 @@ class ConversionService : Service() {
 
             val dir = File(filesDir, "exports").apply { mkdirs() }
             val outFile = File(dir, "pixeltune_${id}.wav")
+            // 把本次使用的乐谱保存到转换结果里（副本），方便在试听页回看谱面 / 识别误差。
+            val rawExt = fileName.substringAfterLast('.', "").lowercase()
+                .filter { it.isLetterOrDigit() }.take(8)
+            val ext = if (rawExt in setOf("mid", "midi", "musicxml", "mxl", "xml", "jianpu", "jp", "txt")) rawExt else "score"
+            val scoreFile = File(dir, "pixeltune_${id}_score.$ext")
+            val scorePath = runCatching {
+                scoreFile.writeBytes(bytes)
+                scoreFile.absolutePath
+            }.getOrNull()
             // 乐谱输入没有原始录音：渲染一条“乐谱原声”参考轨，供试听页 A/B 对比
             val refFile = File(dir, "pixeltune_${id}_ref.wav")
             runCatching { ReferenceSynth.writeToFile(score, refFile) }
@@ -200,7 +210,8 @@ class ConversionService : Service() {
                 bpm = result.diagnostics.bpm,
                 key = result.diagnostics.keyLabel,
                 conf = 1.0,
-                duration = result.diagnostics.durationSec
+                duration = result.diagnostics.durationSec,
+                scorePath = scorePath
             )
             ConversionBus.set(ConversionState.Completed(id, title, outFile.absolutePath))
         } catch (e: ConversionCancelledException) {

@@ -70,14 +70,15 @@ fun ScoreSheetScreen(
     hit: ScoreHit,
     score: ParsedScore,
     onBack: () -> Unit,
-    onUse: () -> Unit
+    onUse: (() -> Unit)? = null,
+    title: String = "乐谱预览"
 ) {
     val sheet = remember(score) { buildScoreSheet(score) }
     Scaffold(
         containerColor = Ink,
         topBar = {
             TopAppBar(
-                title = { Text("乐谱预览") },
+                title = { Text(title) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
@@ -87,22 +88,24 @@ fun ScoreSheetScreen(
             )
         },
         bottomBar = {
-            Surface(color = Ink) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                ) {
-                    Button(
-                        onClick = onUse,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Violet, contentColor = Ink
-                        )
+            if (onUse != null) {
+                Surface(color = Ink) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
                     ) {
-                        Text("用这个乐谱", fontWeight = FontWeight.SemiBold)
+                        Button(
+                            onClick = onUse,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Violet, contentColor = Ink
+                            )
+                        ) {
+                            Text("用这个乐谱", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }

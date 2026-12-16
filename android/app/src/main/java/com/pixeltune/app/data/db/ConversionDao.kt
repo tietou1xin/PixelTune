@@ -21,7 +21,7 @@ interface ConversionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: ConversionEntity): Long
 
-    @Query("UPDATE conversions SET outputPath = :path, status = :status, diagnosticsJson = :diag, warnings = :warnings, bpm = :bpm, keyLabel = :key, melodyConfidence = :conf, durationSec = :duration WHERE id = :id")
+    @Query("UPDATE conversions SET outputPath = :path, status = :status, diagnosticsJson = :diag, warnings = :warnings, bpm = :bpm, keyLabel = :key, melodyConfidence = :conf, durationSec = :duration, scorePath = :scorePath WHERE id = :id")
     suspend fun markCompleted(
         id: Long,
         path: String,
@@ -31,7 +31,8 @@ interface ConversionDao {
         bpm: Double,
         key: String,
         conf: Double,
-        duration: Double
+        duration: Double,
+        scorePath: String? = null
     )
 
     @Query("UPDATE conversions SET status = :status WHERE id = :id")

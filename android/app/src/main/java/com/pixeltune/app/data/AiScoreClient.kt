@@ -48,20 +48,27 @@ object AiScoreClient {
 """
 
     private const val PROMPT = """
-把图片里的简谱转成纯文本简谱：
-- 1-7 是音级，0 是休止；' 表示高八度，, 表示低八度（可重复）；
-- _ 表示减时（一条八分音符，两条十六分音符），- 表示延长一拍，. 表示附点；
-- 小节线用 |；反复记号展开写，不要输出 :||；
-- 图上有标题/曲名，就先写一行 title=曲名；
-- 有调号或速度，再写 key=xx 与 bpm=xx；
-- 只输出简谱，不要歌词、解释或 Markdown；看不清的音按最接近的写，不要补旋律。
+你是简谱识别助手。图片是一份多声部钢琴/弹唱简谱。请只提取“最上方的主旋律声部”，转成纯文本简谱。
+
+规则：
+1. 每个谱表系统只取最上方那一行旋律（有歌词时就是与歌词逐字对齐的那一行；没有歌词的前奏/间奏也只取最上方旋律行）。忽略下面所有伴奏行、低音行、分解和弦（如 1 5 1 3…）和歌词文字本身。
+2. 如果主旋律行里出现竖排叠置的和弦，只取最上面的那个音，不要展开成多个音；同一时刻只输出一个音，不要输出和弦括号。
+3. 记号格式：1-7 是音级，0 是休止；' 表示高八度，, 表示低八度（可重复）；#/b 为临时升降号（如 #4、b3）；
+   _ 表示减时（一条 _ = 八分音符，两条 __ = 十六分音符），- 表示延长一拍，. 表示附点。
+   每小节结尾用 | 分隔；每个记谱单位（数字+后缀）之间必须用一个空格分隔，例如 1_ 3_、0__ 5_. 2，绝不能写成 1_3_ 或 0__5_.2；小节太多时可以换行，但保持同一行旋律顺序，不要输出空行。
+4. 图片里的弧线、连音线、延音线全部忽略：不要合并或删除音符，不要输出连线符号，按画面上的数字和减时线原样输出。
+5. 如果有标题/调号/速度，在正文前写：title=曲名、key=A（把 1=A 写成 key=A）、bpm=xx、time=x/y（没有的项不写）。
+6. 只输出简谱文本，不要解释、不要分点说明、不要 Markdown 代码块；看不清的小记号按最接近的写法输出，不要额外补音符。
 """
 
     private const val REVISE_PROMPT = """
-你是简谱校对助手。图片是原始简谱，用户会给出当前识别结果和需要修正的地方。
-请按用户指出的问题修正，输出修正后的完整简谱：
-- 1-7 是音级，0 是休止；' 高八度，, 低八度；_ 减时，- 延长一拍，. 附点；| 小节线；
-- 原文有 title= 就保留；以图片为准，不要凭感觉补旋律；用户没提到的地方保持原样；
+你是简谱校对助手。图片是原始简谱（可能是多声部钢琴/弹唱谱），用户会给出当前识别结果和需要修正的地方。
+请按用户指出的问题修正，只保留带歌词/最上方的主旋律声部，输出修正后的完整简谱：
+- 忽略伴奏、低音、竖排和弦与歌词；同一时刻只输出一个音；竖排和弦只取最上面的音；
+- 1-7 是音级，0 是休止；' 高八度，, 低八度；#/b 临时升降号；_ 减时，- 延长一拍，. 附点；| 小节线；
+- 弧线/连音线/延音线一律忽略，不合并或删除音符，不输出连线符号；
+- 每个记谱单位（数字+后缀）之间必须用一个空格分隔，例如 1_ 3_，不能写成 1_3_；
+- 保留 title=/key=/bpm=/time= 行；以图片为准，不要凭感觉补旋律；用户没提到的地方保持原样；
 - 只输出完整简谱文本，不要解释、不要分点说明、不要 Markdown。
 """
 
@@ -128,8 +135,9 @@ object AiScoreClient {
     private data class PreparedImage(val bytes: ByteArray, val mime: String)
 
     /**
-     * 长边 ≤ 2400 且 ≤3MB 的图片直接原样上传（与在 OpenCode 里贴图一致），
-     * 不再无谓地压成小 JPEG；只有超大照片才缩放。
+     * 长边 ≤ 2400 且 ≤3MB 的不透明图片直接原样上传（与直接贴图一致），不再无谓压缩；
+     * 超大图片才缩放。带透明通道的 PNG/WebP 必须先铺白底：
+     * 透明底+黑字的简谱图如果原样上传，部分视觉网关会合成到黑底，整张图看起来全黑无法识别。
      */
     private fun prepareImage(imageBytes: ByteArray, mime: String): PreparedImage {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -138,29 +146,38 @@ object AiScoreClient {
         val h = bounds.outHeight
         if (w <= 0 || h <= 0) return PreparedImage(imageBytes, mime)
         val maxSide = maxOf(w, h)
-        if (maxSide <= 2400 && imageBytes.size <= 3_000_000) {
-            return PreparedImage(imageBytes, mime)
-        }
         val src = runCatching {
             BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
         }.getOrNull() ?: return PreparedImage(imageBytes, mime)
-        try {
-            val bmp = normalizeSize(src, 2400)
-            try {
-                val isPng = mime == "image/png"
-                val out = ByteArrayOutputStream()
-                if (isPng) {
-                    bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-                    return PreparedImage(out.toByteArray(), "image/png")
-                }
-                bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
-                return PreparedImage(out.toByteArray(), "image/jpeg")
-            } finally {
-                if (!bmp.isRecycled) bmp.recycle()
-            }
-        } finally {
-            if (!src.isRecycled) src.recycle()
+        if (!src.hasAlpha() && maxSide <= 2400 && imageBytes.size <= 3_000_000) {
+            src.recycle()
+            return PreparedImage(imageBytes, mime)
         }
+        val resized = normalizeSize(src, 2400)
+        val hadAlpha = resized.hasAlpha()
+        val work = if (hadAlpha) flattenOnWhite(resized) else resized
+        if (work !== resized) resized.recycle()
+        try {
+            val isPng = hadAlpha || mime == "image/png"
+            val out = ByteArrayOutputStream()
+            if (isPng) {
+                work.compress(Bitmap.CompressFormat.PNG, 100, out)
+                return PreparedImage(out.toByteArray(), "image/png")
+            }
+            work.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            return PreparedImage(out.toByteArray(), "image/jpeg")
+        } finally {
+            if (!work.isRecycled) work.recycle()
+        }
+    }
+
+    /** 把带透明通道的位图铺到白底上（透明+黑字的谱图在深色渲染下会整张变黑）。 */
+    private fun flattenOnWhite(src: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(out)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        canvas.drawBitmap(src, 0f, 0f, null)
+        return out
     }
 
     private fun normalizeSize(src: Bitmap, maxSide: Int = 2400): Bitmap {
